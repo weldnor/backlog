@@ -3,10 +3,12 @@ package validate
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/weldnor/backlog/internal/store"
+	"github.com/weldnor/backlog/internal/task"
 )
 
 // clean is a task file with nothing wrong with it.
@@ -35,9 +37,34 @@ func newBacklog(t *testing.T) *store.Store {
 	return st
 }
 
+var statusLine = regexp.MustCompile(`(?m)^status: (\S+)$`)
+
+// writeTask writes a task file into the folder its content's status names,
+// the way the CLI lays it out. A file whose status is missing or not one of
+// the permitted values goes into the todo folder, so that the only finding
+// it produces is the one the test is about.
 func writeTask(t *testing.T, st *store.Store, name, content string) string {
 	t.Helper()
-	path := filepath.Join(st.TasksPath(), name)
+	folder := task.StatusTodo
+	if m := statusLine.FindStringSubmatch(content); m != nil && task.ValidStatus(m[1]) {
+		folder = m[1]
+	}
+	return writeTaskIn(t, st.StatusPath(folder), name, content)
+}
+
+// writeLegacyTask writes a task file directly into .backlog/tasks/, the old
+// flat layout.
+func writeLegacyTask(t *testing.T, st *store.Store, name, content string) string {
+	t.Helper()
+	return writeTaskIn(t, st.TasksPath(), name, content)
+}
+
+func writeTaskIn(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +164,7 @@ func TestErrorAndWarningReportedTogether(t *testing.T) {
 func TestStructuralChecks(t *testing.T) {
 	t.Run("missing task directory", func(t *testing.T) {
 		st := newBacklog(t)
-		if err := os.Remove(st.TasksPath()); err != nil {
+		if err := os.RemoveAll(st.TasksPath()); err != nil {
 			t.Fatal(err)
 		}
 		report := run(t, st, Options{})
@@ -286,7 +313,7 @@ func TestCrossFileChecks(t *testing.T) {
 		}
 	})
 
-	t.Run("a terminal task is not misplaced", func(t *testing.T) {
+	t.Run("a task in the folder for its status is not flagged", func(t *testing.T) {
 		st := newBacklog(t)
 		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: done", 1))
 		writeTask(t, st, "002-a-clean-task.md", strings.Replace(
@@ -294,8 +321,41 @@ func TestCrossFileChecks(t *testing.T) {
 			"status: todo", "status: declined\nreason: not worth the churn", 1))
 		report := run(t, st, Options{})
 		if !report.OK() || report.Errors != 0 || report.Warnings != 0 {
-			t.Errorf("a done or declined task in .backlog/tasks/ must not be flagged: %v", messages(report))
+			t.Errorf("a done or declined task in its status folder must not be flagged: %v", messages(report))
 		}
+	})
+
+	t.Run("a task in another status's folder", func(t *testing.T) {
+		st := newBacklog(t)
+		writeTaskIn(t, st.StatusPath(task.StatusTodo), "001-a-clean-task.md",
+			strings.Replace(clean, "status: todo", "status: done", 1))
+		report := run(t, st, Options{})
+		f := mustFind(t, report, "expected tasks/done/")
+		if f.Severity != "warning" || !f.Repairable {
+			t.Errorf("finding = %+v, want a repairable warning", f)
+		}
+	})
+
+	t.Run("a task in the old flat layout", func(t *testing.T) {
+		st := newBacklog(t)
+		writeLegacyTask(t, st, "001-a-clean-task.md", clean)
+		report := run(t, st, Options{})
+		f := mustFind(t, report, "old file layout")
+		if f.Severity != "warning" || !f.Repairable {
+			t.Errorf("finding = %+v, want a repairable warning", f)
+		}
+		if !report.OK() {
+			t.Errorf("the old layout must not fail validation: %v", messages(report))
+		}
+	})
+
+	t.Run("an unknown folder among the status folders", func(t *testing.T) {
+		st := newBacklog(t)
+		if err := os.MkdirAll(filepath.Join(st.TasksPath(), "archive"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		report := run(t, st, Options{})
+		mustFind(t, report, "not a task file")
 	})
 }
 
@@ -409,10 +469,10 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 		writeTask(t, st, "001-the-old-title.md", clean)
 
 		report := run(t, st, Options{Fix: true})
-		if _, err := os.Stat(filepath.Join(st.TasksPath(), "001-a-clean-task.md")); err != nil {
+		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusTodo), "001-a-clean-task.md")); err != nil {
 			t.Fatalf("the file was not renamed: %v", err)
 		}
-		if _, err := os.Stat(filepath.Join(st.TasksPath(), "001-the-old-title.md")); !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusTodo), "001-the-old-title.md")); !os.IsNotExist(err) {
 			t.Error("the old name was left behind")
 		}
 		if len(report.Repairs) == 0 || !strings.Contains(strings.Join(report.Repairs, " "), "renamed") {
@@ -423,16 +483,47 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 		}
 	})
 
-	t.Run("does not move a task on account of its status", func(t *testing.T) {
+	t.Run("moves a task into the folder for its status", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: done", 1))
+		old := writeTaskIn(t, st.StatusPath(task.StatusTodo), "001-a-clean-task.md",
+			strings.Replace(clean, "status: todo", "status: done", 1))
 
 		report := run(t, st, Options{Fix: true})
-		if _, err := os.Stat(filepath.Join(st.TasksPath(), "001-a-clean-task.md")); err != nil {
-			t.Fatalf("the done task was moved out of .backlog/tasks/: %v", err)
+		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusDone), "001-a-clean-task.md")); err != nil {
+			t.Fatalf("the done task was not moved into tasks/done/: %v", err)
 		}
-		if len(report.Repairs) != 0 {
-			t.Errorf("a status change should not trigger a repair: %v", report.Repairs)
+		if _, err := os.Stat(old); !os.IsNotExist(err) {
+			t.Error("the misplaced file was left behind")
+		}
+		if !strings.Contains(strings.Join(report.Repairs, " "), "moved to .backlog/tasks/done/") {
+			t.Errorf("the move was not reported: %v", report.Repairs)
+		}
+		if report.Warnings != 0 {
+			t.Errorf("the finding survived the repair: %v", messages(report))
+		}
+	})
+
+	t.Run("moves old-layout tasks into status folders", func(t *testing.T) {
+		st := newBacklog(t)
+		writeLegacyTask(t, st, "001-a-clean-task.md", clean)
+		writeLegacyTask(t, st, "002-a-clean-task.md", strings.Replace(
+			strings.Replace(clean, "id: 1", "id: 2", 1),
+			"status: todo", "status: declined\nreason: not worth the churn", 1))
+
+		report := run(t, st, Options{Fix: true})
+		for _, want := range []string{
+			filepath.Join(st.StatusPath(task.StatusTodo), "001-a-clean-task.md"),
+			filepath.Join(st.StatusPath(task.StatusDeclined), "002-a-clean-task.md"),
+		} {
+			if _, err := os.Stat(want); err != nil {
+				t.Errorf("not moved: %v", err)
+			}
+		}
+		if legacy, _ := st.LegacyFiles(); len(legacy) != 0 {
+			t.Errorf("old-layout files remain: %v", legacy)
+		}
+		if report.Warnings != 0 {
+			t.Errorf("findings survived the repair: %v", messages(report))
 		}
 	})
 
@@ -705,7 +796,7 @@ func TestReasonChecks(t *testing.T) {
 	})
 }
 
-func TestDeclinedTaskInTasksIsNotFlagged(t *testing.T) {
+func TestDeclinedTaskInItsFolderIsNotFlagged(t *testing.T) {
 	st := newBacklog(t)
 	writeTask(t, st, "001-a-clean-task.md", strings.Replace(
 		strings.Replace(clean, "status: todo", "status: declined", 1),
@@ -713,7 +804,7 @@ func TestDeclinedTaskInTasksIsNotFlagged(t *testing.T) {
 
 	report := run(t, st, Options{})
 	if !report.OK() || report.Errors != 0 || report.Warnings != 0 {
-		t.Errorf("a declined task in .backlog/tasks/ must not be flagged: %v", messages(report))
+		t.Errorf("a declined task in tasks/declined/ must not be flagged: %v", messages(report))
 	}
 }
 

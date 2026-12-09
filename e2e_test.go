@@ -176,14 +176,14 @@ func TestCaptureThroughToDone(t *testing.T) {
 
 	// Work starts.
 	mustBacklog(t, dir, "set", "1", "doing")
-	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "001-race-in-session-cache.md")); err != nil {
-		t.Errorf("a task in progress left the tasks directory: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "doing", "001-race-in-session-cache.md")); err != nil {
+		t.Errorf("a task in progress is not in tasks/doing/: %v", err)
 	}
 
 	// Work finishes, with a link back to wherever it was done.
 	mustBacklog(t, dir, "set", "1", "done", "--ref", "change:fix-session-cache")
-	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "001-race-in-session-cache.md")); err != nil {
-		t.Fatalf("a done task left the tasks directory: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "done", "001-race-in-session-cache.md")); err != nil {
+		t.Fatalf("a done task is not in tasks/done/: %v", err)
 	}
 
 	// It is still in the default listing — every status is shown — and readable
@@ -230,7 +230,7 @@ func TestFreshBacklogValidatesCleanAndCorruptionIsCaught(t *testing.T) {
 	})
 
 	t.Run("corrupted", func(t *testing.T) {
-		tasks := filepath.Join(dir, ".backlog", "tasks")
+		tasks := filepath.Join(dir, ".backlog", "tasks", "todo")
 
 		// One file the parser cannot read at all.
 		write(t, filepath.Join(tasks, "003-unreadable.md"), "---\nid: 3\ntitle: [unclosed\n---\n")
@@ -394,7 +394,7 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 	mustBacklog(t, dir, "add", "Cosmetic wording", "--priority", "low")
 
 	// It is on disk as an author-owned field, next to the status.
-	onDisk := read(t, filepath.Join(dir, ".backlog", "tasks", "002-data-loss-on-retry.md"))
+	onDisk := read(t, filepath.Join(dir, ".backlog", "tasks", "new", "002-data-loss-on-retry.md"))
 	if !strings.Contains(onDisk, "\nstatus: new\npriority: high\n") {
 		t.Errorf("the file does not declare the priority after the status:\n%s", onDisk)
 	}
@@ -435,7 +435,7 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 	if revised.Priority != "high" || revised.Status != "new" {
 		t.Errorf("set --priority gave %+v, want a high new task", revised)
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "001-unjudged-finding.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "new", "001-unjudged-finding.md")); err != nil {
 		t.Errorf("changing only the priority moved the file: %v", err)
 	}
 
@@ -454,8 +454,9 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 	}
 }
 
-// A backlog written before priority existed keeps working untouched, and one
-// --fix run brings the whole thing up to the new convention.
+// A backlog written before priority existed - and before tasks were split into
+// status folders - keeps working untouched, and one --fix run brings the whole
+// thing up to the current conventions.
 func TestBacklogWithoutPriorityMigratesWithFix(t *testing.T) {
 	dir := t.TempDir()
 	mustBacklog(t, dir, "init")
@@ -522,12 +523,18 @@ func TestBacklogWithoutPriorityMigratesWithFix(t *testing.T) {
 	if fixed := backlog(t, dir, "validate", "--fix"); fixed.code != 0 {
 		t.Fatalf("--fix exited %d:\n%s%s", fixed.code, fixed.stdout, fixed.stderr)
 	}
-	entries, err := os.ReadDir(tasks)
+	if legacy, _ := filepath.Glob(filepath.Join(tasks, "*.md")); len(legacy) != 0 {
+		t.Errorf("--fix left files in the old flat layout: %v", legacy)
+	}
+	entries, err := os.ReadDir(filepath.Join(tasks, "todo"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(entries) != 2 {
+		t.Errorf("tasks/todo/ holds %d files after --fix, want 2", len(entries))
+	}
 	for _, e := range entries {
-		content := read(t, filepath.Join(tasks, e.Name()))
+		content := read(t, filepath.Join(tasks, "todo", e.Name()))
 		if !strings.Contains(content, "\npriority: medium\n") {
 			t.Errorf("%s still declares no priority:\n%s", e.Name(), content)
 		}
@@ -558,9 +565,9 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 		t.Errorf("status = %q, want declined", declined.Status)
 	}
 
-	// A status change never moves the file: the declined task stays in
-	// .backlog/tasks/ and carries the reasoning with it.
-	taskFile := filepath.Join(dir, ".backlog", "tasks", "001-race-in-session-cache.md")
+	// The declined task moves to .backlog/tasks/declined/ and carries the
+	// reasoning with it.
+	taskFile := filepath.Join(dir, ".backlog", "tasks", "declined", "001-race-in-session-cache.md")
 	onDisk := read(t, taskFile)
 	if !strings.Contains(onDisk, "status: declined") {
 		t.Errorf("the file does not declare the status:\n%s", onDisk)
@@ -599,13 +606,17 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 	}
 
 	// Reopening drops the reason — it now describes a state the task is no
-	// longer in, and git keeps what it said — without moving the file.
+	// longer in, and git keeps what it said — and moves the file back to
+	// tasks/todo/.
 	var reopened taskJSON
 	unmarshal(t, mustBacklog(t, dir, "set", "1", "todo", "--json"), &reopened)
 	if reopened.Status != "todo" || reopened.Reason != "" {
 		t.Errorf("reopened task = %+v, want todo with no reason", reopened)
 	}
-	active := read(t, taskFile)
+	if _, err := os.Stat(taskFile); !os.IsNotExist(err) {
+		t.Error("the declined copy was left behind")
+	}
+	active := read(t, filepath.Join(dir, ".backlog", "tasks", "todo", "001-race-in-session-cache.md"))
 	if strings.Contains(active, "reason") {
 		t.Errorf("the reopened file still declares a reason:\n%s", active)
 	}
@@ -762,8 +773,8 @@ func TestBrowseAPIMatchesCLI(t *testing.T) {
 	// The browse-only fields have no CLI equivalent to compare against
 	// directly, so apply the same edit through the file the CLI wrote, using
 	// the same on-disk format both sides produce.
-	cliFile := filepath.Join(cliDir, ".backlog", "tasks", "001-race-in-session-cache.md")
-	renamed := filepath.Join(cliDir, ".backlog", "tasks", "001-session-cache-is-not-safe-for-concurrent-readers.md")
+	cliFile := filepath.Join(cliDir, ".backlog", "tasks", "todo", "001-race-in-session-cache.md")
+	renamed := filepath.Join(cliDir, ".backlog", "tasks", "todo", "001-session-cache-is-not-safe-for-concurrent-readers.md")
 	if err := os.Rename(cliFile, renamed); err != nil {
 		t.Fatal(err)
 	}
@@ -779,7 +790,7 @@ func TestBrowseAPIMatchesCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	uiFinal := read(t, filepath.Join(uiDir, ".backlog", "tasks", "001-session-cache-is-not-safe-for-concurrent-readers.md"))
+	uiFinal := read(t, filepath.Join(uiDir, ".backlog", "tasks", "todo", "001-session-cache-is-not-safe-for-concurrent-readers.md"))
 	cliFinal := read(t, renamed)
 
 	// created/schema timestamps are identical only if the two runs land in
@@ -918,8 +929,8 @@ func TestPreHooksCanBlockOrAllow(t *testing.T) {
 	if !strings.Contains(blocked.stderr, "declining: spam is not a finding") {
 		t.Errorf("stderr did not carry the hook's reason: %s", blocked.stderr)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(dir, ".backlog", "tasks")); len(entries) != 0 {
-		t.Errorf("a task file was written despite the pre-add hook declining: %v", entries)
+	if files, _ := filepath.Glob(filepath.Join(dir, ".backlog", "tasks", "*", "*.md")); len(files) != 0 {
+		t.Errorf("a task file was written despite the pre-add hook declining: %v", files)
 	}
 
 	// An untagged one is let through by the same hook.
@@ -938,7 +949,7 @@ func TestPreHooksCanBlockOrAllow(t *testing.T) {
 	if rm.code == 0 {
 		t.Fatal("expected rm to fail when pre-rm declines, got exit 0")
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "001-a-real-finding.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "new", "001-a-real-finding.md")); err != nil {
 		t.Errorf("pre-rm declined but the task file is gone: %v", err)
 	}
 }

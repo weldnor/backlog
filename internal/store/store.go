@@ -117,8 +117,10 @@ func Init(dir string) (*Store, error) {
 		return nil, err
 	}
 	root := filepath.Join(abs, DirName)
-	if err := os.MkdirAll(filepath.Join(root, TasksDir), 0o755); err != nil {
-		return nil, err
+	for _, status := range task.Statuses {
+		if err := os.MkdirAll(filepath.Join(root, TasksDir, status), 0o755); err != nil {
+			return nil, err
+		}
 	}
 	hooksDir := hooks.Dir(root)
 	if _, err := os.Stat(hooksDir); errors.Is(err, fs.ErrNotExist) {
@@ -137,35 +139,113 @@ func Init(dir string) (*Store, error) {
 	return &Store{Root: root, Project: abs}, nil
 }
 
-// TasksPath is the one directory a backlog's tasks live in, regardless of
-// status.
+// TasksPath is the root of the task tree. Tasks live one level below it, in a
+// folder named for their status; see StatusPath.
 func (s *Store) TasksPath() string { return filepath.Join(s.Root, TasksDir) }
 
-// Entry is one file found in the task directory, together with whatever could
-// be made of it. A file that cannot be parsed is reported rather than skipped,
+// StatusPath is the folder a task in the given status lives in:
+// .backlog/tasks/<status>/.
+func (s *Store) StatusPath(status string) string {
+	return filepath.Join(s.TasksPath(), status)
+}
+
+// DirFor is the folder t belongs in. A task whose status is not one of the
+// permitted values has no folder of its own, so it stays where it already is
+// (or lands in the new folder if it was never written); validate is what
+// reports the bad status.
+func (s *Store) DirFor(t *task.Task) string {
+	if task.ValidStatus(t.Status) {
+		return s.StatusPath(t.Status)
+	}
+	if t.Path != "" {
+		return filepath.Dir(t.Path)
+	}
+	return s.StatusPath(task.StatusNew)
+}
+
+// Entry is one file found in the task tree, together with whatever could be
+// made of it. A file that cannot be parsed is reported rather than skipped,
 // so that validate can name it.
 type Entry struct {
 	Path string
 	Name string
-	Task *task.Task
-	Err  error
+	// Folder is the status folder the file sits in, or "" for a file lying
+	// directly in .backlog/tasks/ - the old, flat layout.
+	Folder string
+	Task   *task.Task
+	Err    error
 }
 
-// Entries reads every task file in the task directory, in ascending identifier
-// order.
-func (s *Store) Entries() ([]Entry, error) {
-	var out []Entry
+// Legacy reports whether the file sits in the old flat layout rather than in
+// a status folder.
+func (e Entry) Legacy() bool { return e.Folder == "" }
+
+// taskFile is one task file found on disk, before it is read.
+type taskFile struct {
+	dir    string
+	name   string
+	folder string
+}
+
+func (f taskFile) path() string { return filepath.Join(f.dir, f.name) }
+
+// taskFiles lists every task file in the tree: those in each status folder
+// and, for a backlog still in the old flat layout, those lying directly in
+// .backlog/tasks/. Old-layout files are still read, so that upgrading the
+// binary never hides a task; LegacyFiles is what reports them.
+func (s *Store) taskFiles() ([]taskFile, error) {
+	var out []taskFile
+	root := s.TasksPath()
+	names, err := taskFileNames(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range names {
+		out = append(out, taskFile{dir: root, name: n})
+	}
+	for _, status := range task.Statuses {
+		dir := s.StatusPath(status)
+		names, err := taskFileNames(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range names {
+			out = append(out, taskFile{dir: dir, name: n, folder: status})
+		}
+	}
+	return out, nil
+}
+
+// LegacyFiles lists the task files still lying directly in .backlog/tasks/,
+// the layout used before tasks were split into per-status folders. Every
+// command warns while any remain; `backlog validate --fix` moves them.
+func (s *Store) LegacyFiles() ([]string, error) {
 	names, err := taskFileNames(s.TasksPath())
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range names {
-		path := filepath.Join(s.TasksPath(), name)
-		e := Entry{Path: path, Name: name}
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, filepath.Join(s.TasksPath(), n))
+	}
+	return out, nil
+}
+
+// Entries reads every task file in the task tree, in ascending identifier
+// order.
+func (s *Store) Entries() ([]Entry, error) {
+	var out []Entry
+	files, err := s.taskFiles()
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		path := f.path()
+		e := Entry{Path: path, Name: f.name, Folder: f.folder}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			e.Err = err
-		} else if t, err := task.Parse(name, data); err != nil {
+		} else if t, err := task.Parse(f.name, data); err != nil {
 			e.Err = err
 		} else {
 			t.Path = path
@@ -178,7 +258,7 @@ func (s *Store) Entries() ([]Entry, error) {
 		if ii != jj {
 			return ii < jj
 		}
-		return out[i].Name < out[j].Name
+		return out[i].Path < out[j].Path
 	})
 	return out, nil
 }
@@ -224,12 +304,13 @@ func (s *Store) Find(id int) (*task.Task, error) {
 	return nil, fmt.Errorf("%w: %d", ErrNoSuchTask, id)
 }
 
-// StrayFiles lists entries in the task directory that are not task files, so
-// that validate can report them.
+// StrayFiles lists entries in the task tree that are neither task files nor
+// status folders, so that validate can report them. Old-layout task files
+// directly in .backlog/tasks/ are not strays: LegacyFiles reports those.
 func (s *Store) StrayFiles() ([]string, error) {
 	var out []string
-	dir := s.TasksPath()
-	entries, err := os.ReadDir(dir)
+	root := s.TasksPath()
+	entries, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -242,11 +323,36 @@ func (s *Store) StrayFiles() ([]string, error) {
 			continue // dotfiles are the tool's own scratch space
 		}
 		if e.IsDir() {
-			out = append(out, filepath.Join(dir, name))
+			if !task.ValidStatus(name) {
+				out = append(out, filepath.Join(root, name))
+			}
 			continue
 		}
 		if _, ok := task.IDFromFileName(name); !ok {
-			out = append(out, filepath.Join(dir, name))
+			out = append(out, filepath.Join(root, name))
+		}
+	}
+	for _, status := range task.Statuses {
+		dir := s.StatusPath(status)
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if strings.HasPrefix(name, ".") {
+				continue
+			}
+			if e.IsDir() {
+				out = append(out, filepath.Join(dir, name))
+				continue
+			}
+			if _, ok := task.IDFromFileName(name); !ok {
+				out = append(out, filepath.Join(dir, name))
+			}
 		}
 	}
 	sort.Strings(out)
@@ -274,17 +380,18 @@ func taskFileNames(dir string) ([]string, error) {
 	return names, nil
 }
 
-// UsedIDs returns the identifiers currently taken in the task directory, as
-// read from file names. File names are used rather than frontmatter because
-// allocation has to be cheap and the two agree in any backlog that validates.
+// UsedIDs returns the identifiers currently taken anywhere in the task tree,
+// as read from file names. File names are used rather than frontmatter
+// because allocation has to be cheap and the two agree in any backlog that
+// validates. Identifiers are unique across every status folder.
 func (s *Store) UsedIDs() (map[int]bool, error) {
 	used := map[int]bool{}
-	names, err := taskFileNames(s.TasksPath())
+	files, err := s.taskFiles()
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range names {
-		if id, ok := task.IDFromFileName(name); ok {
+	for _, f := range files {
+		if id, ok := task.IDFromFileName(f.name); ok {
 			used[id] = true
 		}
 	}

@@ -576,6 +576,13 @@ a:hover{border-bottom-color:var(--ink-100)}
 .modal-title{font:var(--text-display);font-size:20px}
 .modal-actions{display:flex;align-items:center;gap:var(--space-3);margin-left:auto}
 .modal-copy-msg{font:var(--text-count);color:var(--ink-20);padding:0 var(--space-5)}
+.legacy-layout-banner{
+  font:var(--text-count);color:var(--ink-100);
+  margin:var(--space-3) var(--page-gutter) 0;padding:var(--space-3) var(--space-4);
+  border-left:3px solid var(--label-yellow);background:color-mix(in srgb, var(--label-yellow) 14%, transparent);
+  border-radius:4px;
+}
+.legacy-layout-banner code{font-family:var(--font-secondary),monospace}
 .load-error{font:var(--text-count);color:var(--label-red-deep);padding:var(--space-3) var(--page-gutter)}
 .modal-error{font:var(--text-count);color:var(--label-red-deep);padding:0 var(--space-5)}
 .modal-body{display:flex;flex-direction:column;gap:var(--space-5);padding:var(--space-5)}

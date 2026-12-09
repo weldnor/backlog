@@ -106,19 +106,23 @@ func newMux(st *store.Store, opts Options) (*http.ServeMux, error) {
 
 // repoInfo is the JSON shape of GET /api/repo: just enough for the UI's top
 // bar chip (project name, git branch) and version string, none of which is
-// per-task.
+// per-task, plus how many task files are still in the old flat layout so the
+// UI can warn about them.
 type repoInfo struct {
-	Name    string `json:"name"`
-	Branch  string `json:"branch"`
-	Version string `json:"version"`
+	Name        string `json:"name"`
+	Branch      string `json:"branch"`
+	Version     string `json:"version"`
+	LegacyFiles int    `json:"legacy_files"`
 }
 
 func handleRepoInfo(st *store.Store, opts Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		legacy, _ := st.LegacyFiles()
 		writeJSON(w, repoInfo{
-			Name:    filepath.Base(st.Project),
-			Branch:  store.Provenance(st.Project).Branch,
-			Version: opts.Version,
+			Name:        filepath.Base(st.Project),
+			Branch:      store.Provenance(st.Project).Branch,
+			Version:     opts.Version,
+			LegacyFiles: len(legacy),
 		})
 	}
 }

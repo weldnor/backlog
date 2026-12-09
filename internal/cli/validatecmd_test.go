@@ -116,7 +116,7 @@ func TestValidateHumanOutputGroupsByFileAndFlagsRepairability(t *testing.T) {
 	})
 
 	stdout := h.mustRun("validate")
-	if !strings.Contains(stdout, ".backlog/tasks/001-a-finding.md") {
+	if !strings.Contains(stdout, ".backlog/tasks/new/001-a-finding.md") {
 		t.Errorf("the finding is not grouped under its file:\n%s", stdout)
 	}
 	if !strings.Contains(stdout, "--fix") {
@@ -142,7 +142,7 @@ func TestValidateFixReportsWhatItChanged(t *testing.T) {
 	if !strings.Contains(stdout, "renamed") {
 		t.Errorf("the repair was not reported:\n%s", stdout)
 	}
-	if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-renamed-finding.md")); err != nil {
+	if _, err := os.Stat(h.taskPath("new", "001-a-renamed-finding.md")); err != nil {
 		t.Errorf("the file was not renamed: %v", err)
 	}
 	if !strings.Contains(h.mustRun("validate"), "no problems found") {
@@ -152,7 +152,7 @@ func TestValidateFixReportsWhatItChanged(t *testing.T) {
 
 func editTask(t *testing.T, h *harness, name string, edit func(string) string) {
 	t.Helper()
-	path := h.path(".backlog", "tasks", name)
+	path := h.taskPath("new", name)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func editTask(t *testing.T, h *harness, name string, edit func(string) string) {
 
 func writeRaw(t *testing.T, h *harness, name, content string) {
 	t.Helper()
-	if err := os.WriteFile(h.path(".backlog", "tasks", name), []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(h.taskPath("new", name), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

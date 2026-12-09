@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/weldnor/backlog/internal/task"
 )
 
 type harness struct {
@@ -45,6 +47,12 @@ func (h *harness) initBacklog() {
 
 func (h *harness) path(parts ...string) string {
 	return filepath.Join(append([]string{h.dir}, parts...)...)
+}
+
+// taskPath is where a task file in the given status lives:
+// .backlog/tasks/<status>/<name>.
+func (h *harness) taskPath(status, name string) string {
+	return h.path(".backlog", "tasks", status, name)
 }
 
 func TestHelpListsEveryCommand(t *testing.T) {
@@ -121,8 +129,56 @@ func TestInit(t *testing.T) {
 	if info, err := os.Stat(h.path(filepath.FromSlash(".backlog/tasks"))); err != nil || !info.IsDir() {
 		t.Errorf(".backlog/tasks was not created: %v", err)
 	}
+	for _, status := range task.Statuses {
+		if info, err := os.Stat(h.path(".backlog", "tasks", status)); err != nil || !info.IsDir() {
+			t.Errorf(".backlog/tasks/%s was not created: %v", status, err)
+		}
+	}
 	if _, err := os.Stat(h.path(filepath.FromSlash(".backlog/archive"))); !os.IsNotExist(err) {
 		t.Errorf(".backlog/archive should not be created, stat err = %v", err)
+	}
+}
+
+// A backlog written before tasks were split into status folders keeps
+// working, but every command says so until the files are moved.
+func TestOldFlatLayoutIsReadAndWarnedAbout(t *testing.T) {
+	h := newHarness(t)
+	h.initBacklog()
+	h.mustRun("add", "An old finding")
+	h.mustRun("set", "1", "todo")
+	if err := os.Rename(h.taskPath("todo", "001-an-old-finding.md"), h.path(".backlog", "tasks", "001-an-old-finding.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr := h.run("list", "--json")
+	if code != 0 {
+		t.Fatalf("list exited %d: %s", code, stderr)
+	}
+	if !strings.Contains(stdout, "An old finding") {
+		t.Errorf("the old-layout task was not listed: %s", stdout)
+	}
+	if !strings.Contains(stderr, "old layout") || !strings.Contains(stderr, "validate --fix") {
+		t.Errorf("stderr = %q, want a warning about the old layout naming the fix", stderr)
+	}
+
+	// validate reports each file itself, so it does not repeat the warning.
+	code, stdout, stderr = h.run("validate")
+	if code != 0 {
+		t.Errorf("the old layout failed validation: %s%s", stdout, stderr)
+	}
+	if !strings.Contains(stdout, "old file layout") {
+		t.Errorf("validate did not report the old-layout file:\n%s", stdout)
+	}
+	if strings.Contains(stderr, "old layout") {
+		t.Errorf("validate repeated the generic warning: %q", stderr)
+	}
+
+	h.mustRun("validate", "--fix")
+	if _, err := os.Stat(h.taskPath("todo", "001-an-old-finding.md")); err != nil {
+		t.Errorf("--fix did not move the task into tasks/todo/: %v", err)
+	}
+	if _, _, stderr := h.run("list"); strings.Contains(stderr, "old layout") {
+		t.Errorf("the warning survived the move: %q", stderr)
 	}
 }
 
@@ -131,7 +187,7 @@ func TestInitLeavesExistingTasksAlone(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "An existing finding", "--description", "with a body")
 
-	path := h.path(".backlog", "tasks", "001-an-existing-finding.md")
+	path := h.taskPath("new", "001-an-existing-finding.md")
 	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -209,12 +265,18 @@ func TestAddRejectsAnEmptyTitle(t *testing.T) {
 		}
 	}
 	// Nothing was created along the way.
-	entries, err := os.ReadDir(h.path(".backlog", "tasks"))
+	var created []string
+	err := filepath.WalkDir(h.path(".backlog", "tasks"), func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			created = append(created, path)
+		}
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 0 {
-		t.Errorf("a failed add created %d files", len(entries))
+	if len(created) != 0 {
+		t.Errorf("a failed add created %v", created)
 	}
 }
 
@@ -242,7 +304,7 @@ func TestAddNeverReadsStandardInput(t *testing.T) {
 	}()
 	<-done
 
-	if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-finding-captured-with-no-terminal.md")); err != nil {
+	if _, err := os.Stat(h.taskPath("new", "001-a-finding-captured-with-no-terminal.md")); err != nil {
 		t.Errorf("the task was not created: %v", err)
 	}
 }
@@ -375,10 +437,13 @@ func TestSet(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "A travelling task")
 
-	t.Run("todo to doing keeps the file in place", func(t *testing.T) {
+	t.Run("doing moves the file into the doing folder", func(t *testing.T) {
 		h.mustRun("set", "1", "doing")
-		if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-travelling-task.md")); err != nil {
-			t.Errorf("the task left the tasks directory: %v", err)
+		if _, err := os.Stat(h.taskPath("doing", "001-a-travelling-task.md")); err != nil {
+			t.Errorf("the task is not in tasks/doing/: %v", err)
+		}
+		if _, err := os.Stat(h.taskPath("new", "001-a-travelling-task.md")); !os.IsNotExist(err) {
+			t.Error("the old file was left in tasks/new/")
 		}
 	})
 
@@ -394,10 +459,10 @@ func TestSet(t *testing.T) {
 		}
 	})
 
-	t.Run("done keeps the file in tasks and records the reference", func(t *testing.T) {
+	t.Run("done moves the file and records the reference", func(t *testing.T) {
 		h.mustRun("set", "1", "done", "--ref", "openspec:add-auth")
-		if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-travelling-task.md")); err != nil {
-			t.Errorf("a done task left the tasks directory: %v", err)
+		if _, err := os.Stat(h.taskPath("done", "001-a-travelling-task.md")); err != nil {
+			t.Errorf("a done task is not in tasks/done/: %v", err)
 		}
 		var got TaskView
 		decode(t, h.mustRun("show", "1", "--json"), &got)
@@ -406,15 +471,18 @@ func TestSet(t *testing.T) {
 		}
 	})
 
-	t.Run("back out of done leaves the file in place", func(t *testing.T) {
+	t.Run("back out of done moves the file back", func(t *testing.T) {
 		h.mustRun("set", "1", "todo")
-		if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-travelling-task.md")); err != nil {
-			t.Errorf("the task file moved on a status change: %v", err)
+		if _, err := os.Stat(h.taskPath("todo", "001-a-travelling-task.md")); err != nil {
+			t.Errorf("the task is not in tasks/todo/: %v", err)
+		}
+		if _, err := os.Stat(h.taskPath("done", "001-a-travelling-task.md")); !os.IsNotExist(err) {
+			t.Error("the old file was left in tasks/done/")
 		}
 	})
 
 	t.Run("an invalid status changes nothing", func(t *testing.T) {
-		before := readTaskFile(t, h.path(".backlog", "tasks", "001-a-travelling-task.md"))
+		before := readTaskFile(t, h.taskPath("todo", "001-a-travelling-task.md"))
 		code, stdout, stderr := h.run("set", "1", "blocked")
 		if code == 0 {
 			t.Error("an invalid status was accepted")
@@ -425,7 +493,7 @@ func TestSet(t *testing.T) {
 		if !strings.Contains(stderr, "todo, doing, done") {
 			t.Errorf("stderr = %q, want the permitted values listed", stderr)
 		}
-		if after := readTaskFile(t, h.path(".backlog", "tasks", "001-a-travelling-task.md")); after != before {
+		if after := readTaskFile(t, h.taskPath("todo", "001-a-travelling-task.md")); after != before {
 			t.Error("the task was modified by a rejected status")
 		}
 	})
@@ -519,14 +587,14 @@ func TestRm(t *testing.T) {
 	if !strings.Contains(stdout, "Doomed") {
 		t.Errorf("the removal was not reported: %q", stdout)
 	}
-	if _, err := os.Stat(h.path(".backlog", "tasks", "001-doomed.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(h.taskPath("new", "001-doomed.md")); !os.IsNotExist(err) {
 		t.Error("the task file is still there")
 	}
 
-	// Removal reaches into the archive too.
+	// Removal reaches into every status folder.
 	h.mustRun("rm", "2")
-	if _, err := os.Stat(h.path(".backlog", "archive", "002-also-doomed.md")); !os.IsNotExist(err) {
-		t.Error("the archived task is still there")
+	if _, err := os.Stat(h.taskPath("done", "002-also-doomed.md")); !os.IsNotExist(err) {
+		t.Error("the done task is still there")
 	}
 
 	h.mustRun("add", "A survivor")
@@ -540,7 +608,7 @@ func TestRm(t *testing.T) {
 	if !strings.Contains(stderr, "no such task") {
 		t.Errorf("stderr = %q", stderr)
 	}
-	if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-survivor.md")); err != nil {
+	if _, err := os.Stat(h.taskPath("new", "001-a-survivor.md")); err != nil {
 		t.Error("a failed removal deleted something")
 	}
 }

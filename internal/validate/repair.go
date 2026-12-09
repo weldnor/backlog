@@ -11,7 +11,9 @@ import (
 // repair fixes the findings that have a single unambiguous correction:
 // renaming a file whose slug drifted from its title, adding a missing format
 // version, writing down the default priority where none was recorded,
-// normalising timestamp formatting, and de-duplicating tags.
+// normalising timestamp formatting, de-duplicating tags, and moving a task
+// file into the folder for its status - including every file still in the
+// old flat layout.
 //
 // Everything that needs a judgement is left alone. Two tasks sharing an
 // identifier cannot be renumbered without deciding which one keeps the number,
@@ -65,6 +67,9 @@ func repair(st *store.Store) ([]string, error) {
 		want := t.FileName()
 		if want != e.Name {
 			changes = append(changes, fmt.Sprintf("renamed to %s", want))
+		}
+		if wantDir := st.DirFor(t); wantDir != filepath.Dir(e.Path) {
+			changes = append(changes, fmt.Sprintf("moved to %s/", relTo(st.Project, wantDir)))
 		}
 		if len(changes) == 0 {
 			continue

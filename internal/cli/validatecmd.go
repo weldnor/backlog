@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/weldnor/backlog/internal/store"
 	"github.com/weldnor/backlog/internal/validate"
 )
 
@@ -25,7 +26,10 @@ func runValidate(env Env, args []string) error {
 		return usagef("unexpected argument %q", fs.Arg(0))
 	}
 
-	st, err := openStore(env)
+	// validate reports each old-layout file as a finding of its own, and
+	// --fix moves them, so the generic warning openStore prints would only
+	// repeat that.
+	st, err := store.Discover(env.Dir)
 	if err != nil {
 		return err
 	}

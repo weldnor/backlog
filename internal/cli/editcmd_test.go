@@ -30,10 +30,10 @@ func TestEditChangesTitleDescriptionAndTags(t *testing.T) {
 
 	// The file was renamed to match the new title, the same as `set` does not
 	// do but a title change on disk always must.
-	if h.path(".backlog", "tasks", "001-new-title.md") == "" {
+	if h.taskPath("new", "001-new-title.md") == "" {
 		t.Fatal("expected renamed file")
 	}
-	file := readTaskFile(t, h.path(".backlog", "tasks", "001-new-title.md"))
+	file := readTaskFile(t, h.taskPath("new", "001-new-title.md"))
 	if !strings.Contains(file, "New body.") {
 		t.Errorf("file does not contain the new body:\n%s", file)
 	}

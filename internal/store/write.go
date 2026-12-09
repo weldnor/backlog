@@ -29,8 +29,15 @@ func (s *Store) Create(t *task.Task) error {
 	if err != nil {
 		return err
 	}
-	dir := s.TasksPath()
+	// Every claim is made in one fixed folder, whatever the task's status, so
+	// that the exclusive create below settles the race over a single
+	// namespace; the rename afterwards carries the file to its status folder.
+	dir := s.StatusPath(task.StatusNew)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	finalDir := s.DirFor(t)
+	if err := os.MkdirAll(finalDir, 0o755); err != nil {
 		return err
 	}
 
@@ -53,7 +60,7 @@ func (s *Store) Create(t *task.Task) error {
 		// to reclaim here. Renaming onto that final name ourselves would
 		// silently overwrite its file, so we re-scan the directory for the
 		// identifier before committing.
-		if taken, err := s.idTakenByAnotherFile(id, filepath.Base(claim)); err != nil || taken {
+		if taken, err := s.idTakenByAnotherFile(id, claim); err != nil || taken {
 			f.Close()
 			os.Remove(claim)
 			if err != nil {
@@ -68,7 +75,7 @@ func (s *Store) Create(t *task.Task) error {
 			return err
 		}
 
-		final := filepath.Join(dir, t.FileName())
+		final := filepath.Join(finalDir, t.FileName())
 		if final != claim {
 			if err := os.Rename(claim, final); err != nil {
 				return err
@@ -79,27 +86,29 @@ func (s *Store) Create(t *task.Task) error {
 	}
 }
 
-func (s *Store) idTakenByAnotherFile(id int, claimName string) (bool, error) {
-	names, err := taskFileNames(s.TasksPath())
+func (s *Store) idTakenByAnotherFile(id int, claimPath string) (bool, error) {
+	files, err := s.taskFiles()
 	if err != nil {
 		return false, err
 	}
-	for _, name := range names {
-		if name == claimName {
+	for _, f := range files {
+		if f.path() == claimPath {
 			continue // the bare claim file we just created, not a collision
 		}
-		if got, ok := task.IDFromFileName(name); ok && got == id {
+		if got, ok := task.IDFromFileName(f.name); ok && got == id {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// Save writes t to the task directory, renaming the file in place when the
-// title changed. The write is atomic, so a task file is never observed
-// partially written and a failure leaves the previous content intact.
+// Save writes t into the folder for its status, renaming the file when the
+// title changed and moving it when the status did - or when it still lies in
+// the old flat layout. The new file is written atomically before the old one
+// is removed, so a task file is never observed partially written and a
+// failure leaves the previous content intact.
 func (s *Store) Save(t *task.Task) error {
-	dir := s.TasksPath()
+	dir := s.DirFor(t)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

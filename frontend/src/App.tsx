@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
 
-import { deleteTask, getTask, patchTask, type PatchTaskBody, type TaskView } from "./api";
+import { deleteTask, getRepo, getTask, patchTask, type PatchTaskBody, type TaskView } from "./api";
 import { BoardView } from "./components/BoardView";
 import { EmptyResult } from "./components/EmptyResult";
 import { FilterRow } from "./components/FilterRow";
+import { LegacyLayoutBanner } from "./components/LegacyLayoutBanner";
 import { hasOpenLayer } from "./components/LayeredDialog";
 import { ListView } from "./components/ListView";
 import { TaskForm } from "./components/TaskForm";
@@ -252,6 +253,16 @@ export function App() {
       .catch((err) => dispatch({ type: "set_error", error: message(err) }));
   }
 
+  // Old-layout files are counted server-side; re-ask whenever the task set
+  // reloads, so the banner goes away once the files have been moved (by
+  // `validate --fix`, or one by one as tasks are saved from the UI).
+  const [legacyFiles, setLegacyFiles] = useState(0);
+  useEffect(() => {
+    getRepo()
+      .then((repo) => setLegacyFiles(repo.legacy_files ?? 0))
+      .catch(() => {});
+  }, [all]);
+
   const menuTask = menu ? all.find((t) => t.id === menu.id) : undefined;
   const openId = state.dialogMode === "read" ? (state.openTask?.id ?? null) : null;
 
@@ -267,6 +278,8 @@ export function App() {
       />
 
       <main className="main">
+        <LegacyLayoutBanner count={legacyFiles} />
+
         <FilterRow
           all={all}
           view={state.view}
