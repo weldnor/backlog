@@ -134,7 +134,8 @@ func checkStructure(c *collector, st *store.Store) {
 		return
 	}
 	for _, p := range strays {
-		c.add(task.SeverityWarning, c.rel(p), false, "not a task file; task files are named <id>-<slug>.md")
+		c.add(task.SeverityWarning, c.rel(p), false,
+			"not a task file; task files are named <id>-<slug>.md and live in %s/<status>/", store.TasksDir)
 	}
 }
 
@@ -168,6 +169,8 @@ func checkFiles(c *collector, st *store.Store) error {
 				"the file name no longer matches the title; expected %s", t.FileName())
 		}
 
+		checkPlacement(c, e, rel)
+
 		if t.ID > 0 {
 			byID[t.ID] = append(byID[t.ID], rel)
 		}
@@ -194,6 +197,30 @@ func checkFiles(c *collector, st *store.Store) error {
 	checkLinkTargets(c, entries, byID)
 	checkLinkReciprocity(c, entries)
 	return nil
+}
+
+// checkPlacement flags a task file that is not in the folder for its status:
+// either it still lies directly in .backlog/tasks/, the old flat layout, or
+// it sits in another status's folder, typically because the status was
+// edited by hand. Both are warnings - the task is still read - and both are
+// repairable, since the status names exactly one folder. A status outside the
+// permitted set names no folder and is reported on its own by the parser.
+func checkPlacement(c *collector, e store.Entry, rel string) {
+	t := e.Task
+	if e.Legacy() {
+		where := "<status>"
+		if task.ValidStatus(t.Status) {
+			where = t.Status
+		}
+		c.add(task.SeverityWarning, rel, task.ValidStatus(t.Status),
+			"old file layout: task files now live in a folder per status; expected %s/%s/", store.TasksDir, where)
+		return
+	}
+	if task.ValidStatus(t.Status) && e.Folder != t.Status {
+		c.add(task.SeverityWarning, rel, true,
+			"the task's status is %s but its file is in %s/%s/; expected %s/%s/",
+			t.Status, store.TasksDir, e.Folder, store.TasksDir, t.Status)
+	}
 }
 
 // checkLinkTargets flags a link whose target id names no task in this

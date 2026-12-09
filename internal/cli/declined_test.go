@@ -30,7 +30,7 @@ func TestSetDeclineRules(t *testing.T) {
 		if got.Reason != "the fix costs more than the bug" {
 			t.Errorf("Reason = %q", got.Reason)
 		}
-		file := readTaskFile(t, h.path(".backlog", "tasks", "001-a-finding.md"))
+		file := readTaskFile(t, h.taskPath("declined", "001-a-finding.md"))
 		if !strings.Contains(file, "status: declined") || !strings.Contains(file, "reason: the fix costs more than the bug") {
 			t.Errorf("the decline was not written to the file:\n%s", file)
 		}
@@ -110,7 +110,7 @@ func TestSetDeclineRules(t *testing.T) {
 		if got.Reason != "the call site is cold" {
 			t.Errorf("Reason = %q, want the revised text", got.Reason)
 		}
-		file := readTaskFile(t, h.path(".backlog", "tasks", "001-a-finding.md"))
+		file := readTaskFile(t, h.taskPath("declined", "001-a-finding.md"))
 		if strings.Contains(file, "first attempt") {
 			t.Errorf("the old reason survived:\n%s", file)
 		}
@@ -131,7 +131,7 @@ func TestSetDeclineRules(t *testing.T) {
 		if got.Reason != "" {
 			t.Errorf("Reason = %q, want it cleared", got.Reason)
 		}
-		file := readTaskFile(t, h.path(".backlog", "tasks", "001-a-finding.md"))
+		file := readTaskFile(t, h.taskPath("todo", "001-a-finding.md"))
 		if strings.Contains(file, "reason") {
 			t.Errorf("the reason survived the reopening:\n%s", file)
 		}
@@ -152,27 +152,30 @@ func TestSetDeclineRules(t *testing.T) {
 	})
 }
 
-func TestDeclineDoesNotMoveTheFile(t *testing.T) {
+func TestDeclineMovesTheFileToTheDeclinedFolder(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	decline(t, h, "A finding", "not worth the churn")
 
-	if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-finding.md")); err != nil {
-		t.Errorf("the declined task left the tasks directory: %v", err)
+	if _, err := os.Stat(h.taskPath("declined", "001-a-finding.md")); err != nil {
+		t.Errorf("the declined task is not in tasks/declined/: %v", err)
 	}
 
-	// Reopening drops the reason but does not move the file either.
+	// Reopening drops the reason and moves the file back out.
 	h.mustRun("set", "1", "todo")
-	if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-finding.md")); err != nil {
-		t.Errorf("the reopened task left the tasks directory: %v", err)
+	if _, err := os.Stat(h.taskPath("todo", "001-a-finding.md")); err != nil {
+		t.Errorf("the reopened task is not in tasks/todo/: %v", err)
 	}
-	if file := readTaskFile(t, h.path(".backlog", "tasks", "001-a-finding.md")); strings.Contains(file, "reason") {
+	if _, err := os.Stat(h.taskPath("declined", "001-a-finding.md")); !os.IsNotExist(err) {
+		t.Error("the declined copy was left behind")
+	}
+	if file := readTaskFile(t, h.taskPath("todo", "001-a-finding.md")); strings.Contains(file, "reason") {
 		t.Errorf("the reopened file still declares a reason:\n%s", file)
 	}
 }
 
-// Moving between terminal statuses is a change of status and nothing else.
-func TestDoneToDeclinedStaysInTasks(t *testing.T) {
+// Moving between terminal statuses moves the file between their folders.
+func TestDoneToDeclinedMovesTheFile(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	h.mustRun("add", "A finding")
@@ -183,8 +186,11 @@ func TestDoneToDeclinedStaysInTasks(t *testing.T) {
 	if got.Status != task.StatusDeclined {
 		t.Errorf("Status = %q, want %q", got.Status, task.StatusDeclined)
 	}
-	if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-finding.md")); err != nil {
-		t.Errorf("the task left the tasks directory: %v", err)
+	if _, err := os.Stat(h.taskPath("declined", "001-a-finding.md")); err != nil {
+		t.Errorf("the task is not in tasks/declined/: %v", err)
+	}
+	if _, err := os.Stat(h.taskPath("done", "001-a-finding.md")); !os.IsNotExist(err) {
+		t.Error("the done copy was left behind")
 	}
 }
 

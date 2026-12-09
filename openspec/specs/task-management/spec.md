@@ -9,11 +9,11 @@ The CLI SHALL provide an `init` command that creates the backlog directory struc
 
 #### Scenario: Initialising a fresh project
 - **WHEN** `backlog init` is run in a project with no backlog
-- **THEN** the task directory is created and the command reports where the backlog was created
+- **THEN** the task directory and a folder for each status are created, and the command reports where the backlog was created
 
 #### Scenario: Re-running init
 - **WHEN** `backlog init` is run in a project that already has a backlog containing tasks
-- **THEN** all existing tasks are left untouched
+- **THEN** all existing tasks are left untouched, including any still in the old flat layout
 
 ### Requirement: Recording a task
 The CLI SHALL provide an `add` command that creates a task from a required title, with optional description, tags, priority and source file references. The command SHALL complete in a single invocation without prompting for input. When no priority is supplied the task SHALL be created with priority `medium`.
@@ -117,13 +117,13 @@ The CLI SHALL provide a `show` command that displays a single task by identifier
 - **THEN** the command exits non-zero and reports that no such task exists
 
 ### Requirement: Changing task status
-The CLI SHALL provide a `set` command that changes a task's status to one of `todo`, `doing`, `done` or `declined`, that changes its priority to one of `high`, `medium` or `low`, that records the reason a task was declined, and that can attach a free-form reference string to the task. Any combination SHALL be permitted in one invocation, and the command SHALL fail when none is supplied. No status change SHALL move the task file to a different directory.
+The CLI SHALL provide a `set` command that changes a task's status to one of `todo`, `doing`, `done` or `declined`, that changes its priority to one of `high`, `medium` or `low`, that records the reason a task was declined, and that can attach a free-form reference string to the task. Any combination SHALL be permitted in one invocation, and the command SHALL fail when none is supplied. A status change SHALL move the task file into the folder for its new status; a change that leaves the status as it is SHALL NOT move the file.
 
 Setting a task to `declined` SHALL require a reason and SHALL fail without one, so that no decline can be recorded that a later reader cannot audit. Supplying a reason for any status other than `declined` SHALL fail. Supplying a reason alone SHALL be permitted only for a task already in status `declined`, and SHALL replace the recorded text. Setting a declined task to any other status SHALL remove its reason.
 
 #### Scenario: Starting work
 - **WHEN** a task in status `todo` is set to `doing`
-- **THEN** its status is updated
+- **THEN** its status is updated and its file moves from `.backlog/tasks/todo/` to `.backlog/tasks/doing/`
 
 #### Scenario: Completing a task with a reference
 - **WHEN** a task is set to `done` with a reference string supplied

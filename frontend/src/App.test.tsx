@@ -35,6 +35,7 @@ function task(over: Partial<TaskView> & { id: number; title: string }): TaskView
 }
 
 let patchStatus = 200;
+let legacyFiles = 0;
 let listCalls = 0;
 let nextId = 100;
 // The task set the fake server owns for a test; a PATCH/POST mutates it in
@@ -68,7 +69,7 @@ function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
     } as Response);
 
   if (url.startsWith("/api/repo")) {
-    return json({ name: "demo", branch: "main", version: "9.9" });
+    return json({ name: "demo", branch: "main", version: "9.9", legacy_files: legacyFiles });
   }
   const idMatch = url.match(/^\/api\/tasks\/(\d+)/);
   if (idMatch) {
@@ -161,6 +162,7 @@ async function openFromList(user: ReturnType<typeof userEvent.setup>, title: str
 
 beforeEach(() => {
   patchStatus = 200;
+  legacyFiles = 0;
   listCalls = 0;
   nextId = 100;
   patchBodies = [];
@@ -187,6 +189,20 @@ describe("App", () => {
     expect(within(listView()).getByText("002")).toBeInTheDocument();
 
     expect(screen.getByText("2 of 2 tasks")).toBeInTheDocument();
+  });
+
+  it("warns about task files in the old flat layout", async () => {
+    legacyFiles = 3;
+    render(<App />);
+    const banner = await screen.findByText(/Old file layout/);
+    expect(banner.parentElement).toHaveTextContent("3 task files lie directly in .backlog/tasks/");
+    expect(banner.parentElement).toHaveTextContent("backlog validate --fix");
+  });
+
+  it("shows no layout warning for a backlog in the current layout", async () => {
+    render(<App />);
+    await within(listView()).findByText("Alpha bug");
+    expect(screen.queryByText(/Old file layout/)).not.toBeInTheDocument();
   });
 
   it("shows done and declined tasks by default without an archive toggle", async () => {

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
@@ -168,6 +170,23 @@ func TestListTasksRejectsUnknownFilter(t *testing.T) {
 	var env errorEnvelope
 	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil || env.Error == "" {
 		t.Fatalf("body = %q, want a JSON error envelope", w.Body.String())
+	}
+}
+
+func TestRepoInfoCountsOldLayoutFiles(t *testing.T) {
+	st := newTestStore(t)
+	tk := addTask(t, st, "in its folder", task.StatusTodo, task.PriorityMedium, nil)
+	h := newTestMux(t, st)
+
+	if got := decodeBody[repoInfo](t, doJSON(t, h, http.MethodGet, "/api/repo", nil)); got.LegacyFiles != 0 {
+		t.Errorf("legacy_files = %d on a backlog in the current layout, want 0", got.LegacyFiles)
+	}
+
+	if err := os.Rename(tk.Path, filepath.Join(st.TasksPath(), filepath.Base(tk.Path))); err != nil {
+		t.Fatal(err)
+	}
+	if got := decodeBody[repoInfo](t, doJSON(t, h, http.MethodGet, "/api/repo", nil)); got.LegacyFiles != 1 {
+		t.Errorf("legacy_files = %d with one old-layout file, want 1", got.LegacyFiles)
 	}
 }
 

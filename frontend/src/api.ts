@@ -45,6 +45,10 @@ export interface RepoInfo {
   name: string;
   branch: string;
   version: string;
+  // How many task files still lie directly in .backlog/tasks/, the layout
+  // used before tasks were split into a folder per status. Non-zero means
+  // the UI shows a warning banner; `backlog validate --fix` clears it.
+  legacy_files: number;
 }
 
 export interface CreateTaskBody {

@@ -62,6 +62,17 @@ The web UI SHALL display the tasks in the backlog ordered by descending priority
 - **WHEN** a task is added with `backlog add` while the UI is open and the UI's window then regains focus
 - **THEN** the new task appears without reloading the page
 
+### Requirement: Old file layout warning in the UI
+When any task file still lies directly in `.backlog/tasks/` rather than in a status folder, the UI SHALL show a warning banner above the task list stating how many files are affected and that `backlog validate --fix` moves them. Those tasks SHALL still be shown and editable like any other. The banner SHALL disappear once no such file remains, re-checked whenever the task set is reloaded. `GET /api/repo` SHALL report the count as `legacy_files`.
+
+#### Scenario: Opening the UI on an old backlog
+- **WHEN** the UI is opened on a backlog with three task files directly in `.backlog/tasks/`
+- **THEN** a banner says three task files are in the old layout and names `backlog validate --fix`, and the three tasks are listed
+
+#### Scenario: Opening the UI on a current backlog
+- **WHEN** the UI is opened on a backlog whose task files are all in status folders
+- **THEN** no layout banner is shown
+
 ### Requirement: Switching between a list and a board view
 The web UI SHALL offer two views of the currently filtered tasks, switchable from the top bar without a page reload: a list (one row per task) and a board (one column per status, in the fixed order `new`, `todo`, `doing`, `done`, `declined`). Both views SHALL reflect the same filters. Each board column SHALL show its status name and task count, and each card SHALL show the task's tags, title, the start of its description, its priority and its assignee (or `unassigned`). A column with no visible tasks SHALL show that status's empty note. Each column SHALL offer a menu with an action that collapses the column to a narrow rail showing only its name and count, and restores it; a collapsed column SHALL still accept dropped cards, and the collapsed state SHALL be remembered in the same browser. The column menu SHALL also offer copying the column's visible tasks to the clipboard as a markdown list. On the board view the UI SHALL allow a task's status to be changed by dragging its card into another status column; the resulting change SHALL be applied exactly as an edit of the task's status is applied — same validation, same persisted file — and SHALL leave every other field of the task unchanged. Dragging a card onto the column of its current status, or a drag that does not complete on a column, SHALL leave the task unchanged. Dragging a card onto the `declined` column SHALL first ask for a decline reason in an in-app dialog and SHALL leave the task unchanged if the dialog is cancelled or no non-empty reason is given. No field other than status SHALL be changeable by dragging, and changing a task's status from its detail SHALL remain available in both views.
 

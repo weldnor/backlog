@@ -2,6 +2,7 @@ package cli
 
 import (
 	"flag"
+	"fmt"
 	"strings"
 
 	"github.com/weldnor/backlog/internal/store"
@@ -114,6 +115,29 @@ func hasAllTags(t *task.Task, tags []string) bool {
 	return true
 }
 
+// openStore finds the backlog and, if any task files still lie in the old
+// flat layout, warns about them on stderr. The warning never fails the
+// command: old-layout tasks are still read and written, and the first write
+// to one moves it into its status folder.
 func openStore(env Env) (*store.Store, error) {
-	return store.Discover(env.Dir)
+	st, err := store.Discover(env.Dir)
+	if err != nil {
+		return nil, err
+	}
+	warnLegacyLayout(env, st)
+	return st, nil
+}
+
+// warnLegacyLayout prints the old-layout warning when there is something to
+// warn about. A failure to look is not worth reporting here: the command
+// itself will run into it and say so.
+func warnLegacyLayout(env Env, st *store.Store) {
+	files, err := st.LegacyFiles()
+	if err != nil || len(files) == 0 {
+		return
+	}
+	fmt.Fprintf(env.Stderr,
+		"backlog: warning: %d task file(s) use the old layout, directly in %s/%s/; "+
+			"tasks now live in a folder per status. Run 'backlog validate --fix' to move them.\n",
+		len(files), store.DirName, store.TasksDir)
 }

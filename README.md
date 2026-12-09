@@ -50,7 +50,8 @@ always exit non-zero, so `--json` output can be piped without filtering.
 
 ### `backlog init`
 
-Creates `.backlog/tasks/` and installs the agent skills. It is idempotent and
+Creates `.backlog/tasks/` with a folder per status and installs the agent
+skills. It is idempotent and
 never destroys existing tasks, so it is safe to re-run — which is also how the
 skills are brought up to date after upgrading the binary.
 
@@ -161,8 +162,9 @@ An unknown identifier exits non-zero.
 ### `backlog set`
 
 Changes status, priority, the decline reason and references, in any
-combination; at least one is required. A status change never moves the task
-file: every task lives in `.backlog/tasks/` regardless of status.
+combination; at least one is required. A status change moves the task file
+into the folder for its new status (`.backlog/tasks/todo/`,
+`.backlog/tasks/done/` and so on); any other change leaves it where it is.
 
 ```
 backlog set 1 todo             # approved: worth doing
@@ -337,7 +339,9 @@ operated on reliably; warnings mean it is readable but violates a convention. Th
 errors, so it can gate a commit hook.
 
 `--fix` repairs only what has a single unambiguous correction: renaming a file
-whose slug drifted from its title, adding a missing format version, writing
+whose slug drifted from its title, moving a file into the folder for its
+status (including every file left in the old flat layout — see below),
+adding a missing format version, writing
 `priority: medium` into a file that declares no priority, normalising timestamp
 formatting and de-duplicating tags. A priority outside the permitted set is
 something someone typed deliberately, so it is reported and left as it is.
@@ -408,9 +412,36 @@ two agents on parallel branches do not conflict on the same lines.
 
 ```
 .backlog/
-  tasks/      # every task, in every status
-  hooks/      # scripts run around add/set/edit/rm — see Hooks below
+  tasks/
+    new/       # one folder per status; a task's file lives in the folder
+    todo/      # for the status its frontmatter declares, and moves when
+    doing/     # the status changes
+    done/
+    declined/
+  hooks/       # scripts run around add/set/edit/rm — see Hooks below
 ```
+
+The frontmatter `status` is the source of truth; the folder mirrors it, so a
+status edited by hand is reported by `validate` and put right by
+`validate --fix`. A status folder that git did not carry because it was empty
+is simply created the first time a task needs it.
+
+### Upgrading from the flat layout
+
+Backlogs written by earlier versions keep every task directly in
+`.backlog/tasks/`. Those files are still read and written, so nothing
+disappears after an upgrade, but every command prints a warning to stderr —
+and `backlog browse` shows a banner — until they are moved:
+
+```
+backlog validate --fix
+git add -A .backlog && git commit -m "Move backlog tasks into status folders"
+```
+
+The warning never changes the exit status or what goes to stdout, so `--json`
+pipelines keep working in the meantime. A single old-layout task that is
+saved for any other reason (a `set`, an edit in the UI) moves into its folder
+on its own.
 
 Files are named `<id>-<slug>.md`, where the identifier is the lowest unused
 positive integer, zero-padded to three digits, and the slug is a kebab-case

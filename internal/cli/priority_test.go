@@ -39,7 +39,7 @@ func TestAddPriority(t *testing.T) {
 		if got.Priority != task.PriorityMedium {
 			t.Errorf("Priority = %q, want %q", got.Priority, task.PriorityMedium)
 		}
-		file := readTaskFile(t, h.path(".backlog", "tasks", "001-a-finding.md"))
+		file := readTaskFile(t, h.taskPath("new", "001-a-finding.md"))
 		if !strings.Contains(file, "priority: medium") {
 			t.Errorf("the default was not written to the file:\n%s", file)
 		}
@@ -93,8 +93,8 @@ func TestSetPriority(t *testing.T) {
 		if got.Status != task.StatusNew {
 			t.Errorf("Status = %q, want it unchanged", got.Status)
 		}
-		// Status is what decides the directory, so the file must not move.
-		if _, err := os.Stat(h.path(".backlog", "tasks", "001-a-finding.md")); err != nil {
+		// Status is what decides the folder, so the file must not move.
+		if _, err := os.Stat(h.taskPath("new", "001-a-finding.md")); err != nil {
 			t.Errorf("the task left the tasks directory: %v", err)
 		}
 	})
@@ -116,7 +116,7 @@ func TestSetPriority(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()
 		h.mustRun("add", "A finding")
-		path := h.path(".backlog", "tasks", "001-a-finding.md")
+		path := h.taskPath("new", "001-a-finding.md")
 		before := readTaskFile(t, path)
 
 		code, _, stderr := h.run("set", "1", "--priority", "urgent")

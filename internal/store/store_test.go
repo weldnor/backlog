@@ -186,39 +186,63 @@ func TestConcurrentCreatesGetDistinctIdentifiers(t *testing.T) {
 	}
 }
 
-func TestSaveKeepsTaskInTheOneDirectoryAcrossStatusChanges(t *testing.T) {
+// allTaskFiles lists every task file in the tree, status folders and the old
+// flat layout alike.
+func allTaskFiles(t *testing.T, st *Store) []string {
+	t.Helper()
+	files, err := st.taskFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, 0, len(files))
+	for _, f := range files {
+		out = append(out, f.path())
+	}
+	return out
+}
+
+func TestInitCreatesAFolderPerStatus(t *testing.T) {
+	st := newStore(t)
+	for _, status := range task.Statuses {
+		info, err := os.Stat(st.StatusPath(status))
+		if err != nil || !info.IsDir() {
+			t.Errorf("tasks/%s/ was not created: %v", status, err)
+		}
+	}
+}
+
+func TestCreatePutsANewTaskInTheNewFolder(t *testing.T) {
+	st := newStore(t)
+	tk := add(t, st, "Fresh finding")
+	if want := filepath.Join(st.StatusPath(task.StatusNew), "001-fresh-finding.md"); tk.Path != want {
+		t.Errorf("Path = %q, want %q", tk.Path, want)
+	}
+}
+
+func TestSaveMovesTheTaskToTheFolderForItsStatus(t *testing.T) {
 	st := newStore(t)
 	tk := add(t, st, "Travelling task")
 
-	// done, then declined, then back to a non-terminal status: the file never
-	// leaves .backlog/tasks/, its name changing only with the title.
 	for _, step := range []struct {
 		status string
 		reason string
 	}{
+		{task.StatusTodo, ""},
 		{task.StatusDone, ""},
 		{task.StatusDeclined, "not worth the churn"},
-		{task.StatusTodo, ""},
+		{task.StatusDoing, ""},
 	} {
 		tk.Status = step.status
 		tk.Reason = step.reason
 		if err := st.Save(tk); err != nil {
 			t.Fatalf("Save(%s): %v", step.status, err)
 		}
-		if filepath.Dir(tk.Path) != st.TasksPath() {
-			t.Errorf("a %s task is at %q, want .backlog/tasks/", step.status, tk.Path)
+		if want := filepath.Join(st.StatusPath(step.status), "001-travelling-task.md"); tk.Path != want {
+			t.Errorf("a %s task is at %q, want %q", step.status, tk.Path, want)
 		}
-		if filepath.Base(tk.Path) != "001-travelling-task.md" {
-			t.Errorf("the file name changed on a status change: %q", filepath.Base(tk.Path))
+		if files := allTaskFiles(t, st); len(files) != 1 {
+			t.Errorf("after moving to %s the tree holds %v, want a single file", step.status, files)
 		}
-	}
-
-	names, err := taskFileNames(st.TasksPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(names) != 1 {
-		t.Errorf("tasks directory holds %v, want a single file", names)
 	}
 }
 
@@ -230,9 +254,6 @@ func TestSaveKeepsADeclinedTaskFindable(t *testing.T) {
 	tk.Reason = "not worth the churn"
 	if err := st.Save(tk); err != nil {
 		t.Fatal(err)
-	}
-	if filepath.Dir(tk.Path) != st.TasksPath() {
-		t.Errorf("a declined task is at %q, want .backlog/tasks/", tk.Path)
 	}
 	found, err := st.Find(tk.ID)
 	if err != nil {
@@ -253,12 +274,46 @@ func TestSaveRenamesWhenTheTitleChanges(t *testing.T) {
 	if filepath.Base(tk.Path) != "001-new-title.md" {
 		t.Errorf("file name = %q, want 001-new-title.md", filepath.Base(tk.Path))
 	}
-	names, err := taskFileNames(st.TasksPath())
+	if files := allTaskFiles(t, st); len(files) != 1 {
+		t.Errorf("the old file was left behind: %v", files)
+	}
+}
+
+func TestOldLayoutTasksAreStillReadAndMovedOnSave(t *testing.T) {
+	st := newStore(t)
+	tk := add(t, st, "Old layout task")
+	legacy := filepath.Join(st.TasksPath(), filepath.Base(tk.Path))
+	if err := os.Rename(tk.Path, legacy); err != nil {
+		t.Fatal(err)
+	}
+
+	files, err := st.LegacyFiles()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 1 {
-		t.Errorf("the old file was left behind: %v", names)
+	if len(files) != 1 || files[0] != legacy {
+		t.Fatalf("LegacyFiles = %v, want [%s]", files, legacy)
+	}
+	found, err := st.Find(tk.ID)
+	if err != nil {
+		t.Fatalf("an old-layout task must still be found: %v", err)
+	}
+
+	// Identifiers stay unique across both layouts.
+	next := add(t, st, "Another task")
+	if next.ID != 2 {
+		t.Errorf("next id = %d, want 2", next.ID)
+	}
+
+	found.Status = task.StatusTodo
+	if err := st.Save(found); err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(st.StatusPath(task.StatusTodo), "001-old-layout-task.md"); found.Path != want {
+		t.Errorf("Path = %q, want %q", found.Path, want)
+	}
+	if files, _ := st.LegacyFiles(); len(files) != 0 {
+		t.Errorf("the old-layout file was left behind: %v", files)
 	}
 }
 
@@ -352,12 +407,29 @@ func TestStrayFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st.TasksPath(), ".keep"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(st.StatusPath(task.StatusTodo), "draft.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(st.TasksPath(), "archive"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	strays, err := st.StrayFiles()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(strays) != 1 || filepath.Base(strays[0]) != "notes.txt" {
-		t.Errorf("StrayFiles = %v, want only notes.txt", strays)
+	want := []string{
+		filepath.Join(st.TasksPath(), "archive"),
+		filepath.Join(st.TasksPath(), "notes.txt"),
+		filepath.Join(st.StatusPath(task.StatusTodo), "draft.txt"),
+	}
+	if len(strays) != len(want) {
+		t.Fatalf("StrayFiles = %v, want %v", strays, want)
+	}
+	for i := range want {
+		if strays[i] != want[i] {
+			t.Errorf("StrayFiles = %v, want %v", strays, want)
+			break
+		}
 	}
 }
