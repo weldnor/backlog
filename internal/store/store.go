@@ -245,7 +245,7 @@ func (s *Store) Entries() ([]Entry, error) {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			e.Err = err
-		} else if t, err := task.Parse(f.name, data); err != nil {
+		} else if t, err := task.Parse(f.name, f.folder, data); err != nil {
 			e.Err = err
 		} else {
 			t.Path = path

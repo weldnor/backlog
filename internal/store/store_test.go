@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -314,6 +315,117 @@ func TestOldLayoutTasksAreStillReadAndMovedOnSave(t *testing.T) {
 	}
 	if files, _ := st.LegacyFiles(); len(files) != 0 {
 		t.Errorf("the old-layout file was left behind: %v", files)
+	}
+}
+
+// previousFormat is a task file as the format before schema 2 wrote it, with
+// the status recorded in the frontmatter.
+const previousFormat = `---
+id: 1
+title: Previous format
+status: doing
+priority: high
+tags: []
+links: []
+metadata:
+  schema: 1
+  created: 2026-08-30T20:59:51Z
+  author: agent
+  refs: []
+---
+`
+
+func writeRaw(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func readRaw(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestOldLayoutStatusFieldPicksTheFolderAndIsDropped(t *testing.T) {
+	st := newStore(t)
+	legacy := writeRaw(t, st.TasksPath(), "001-previous-format.md", previousFormat)
+
+	found, err := st.Find(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.Status != task.StatusDoing {
+		t.Fatalf("an old-layout task reads status %q, want the doing its field declares", found.Status)
+	}
+	if err := st.Save(found); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(st.StatusPath(task.StatusDoing), "001-previous-format.md")
+	if found.Path != want {
+		t.Errorf("Path = %q, want %q", found.Path, want)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Error("the old-layout file was left behind")
+	}
+	if got := readRaw(t, want); strings.Contains(got, "status:") || !strings.Contains(got, "  schema: 2\n") {
+		t.Errorf("the moved file still carries a status field or the old format:\n%s", got)
+	}
+}
+
+func TestAFileMovedByHandTakesTheStatusOfItsNewFolder(t *testing.T) {
+	st := newStore(t)
+	tk := add(t, st, "Moved by hand")
+	moved := filepath.Join(st.StatusPath(task.StatusDoing), filepath.Base(tk.Path))
+	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tk.Path, moved); err != nil {
+		t.Fatal(err)
+	}
+	found, err := st.Find(tk.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.Status != task.StatusDoing {
+		t.Errorf("Status = %q, want doing, the folder the file was moved to", found.Status)
+	}
+}
+
+func TestAnUnrelatedWriteDropsALeftoverStatusFieldInPlace(t *testing.T) {
+	st := newStore(t)
+	// The field disagrees with the folder: the folder is what counts.
+	path := writeRaw(t, st.StatusPath(task.StatusTodo), "001-previous-format.md", previousFormat)
+
+	found, err := st.Find(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.Status != task.StatusTodo {
+		t.Fatalf("Status = %q, want the folder's todo", found.Status)
+	}
+	found.Priority = task.PriorityLow
+	if err := st.Save(found); err != nil {
+		t.Fatal(err)
+	}
+	if found.Path != path {
+		t.Errorf("an unrelated write moved the file to %q", found.Path)
+	}
+	got := readRaw(t, path)
+	if strings.Contains(got, "status:") || !strings.Contains(got, "priority: low\n") || !strings.Contains(got, "  schema: 2\n") {
+		t.Errorf("the rewrite kept the status field, lost the change or kept the old format:\n%s", got)
+	}
+	if found.HasStatusField || found.Meta.Schema != task.SchemaVersion {
+		t.Errorf("the in-memory task was not brought in line with the file: %+v", found)
 	}
 }
 

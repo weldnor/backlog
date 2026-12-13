@@ -146,7 +146,17 @@ func TestOldFlatLayoutIsReadAndWarnedAbout(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "An old finding")
 	h.mustRun("set", "1", "todo")
-	if err := os.Rename(h.taskPath("todo", "001-an-old-finding.md"), h.path(".backlog", "tasks", "001-an-old-finding.md")); err != nil {
+	// A file from that era recorded its status in the frontmatter, which is
+	// the only place an old-layout file's status can come from.
+	data, err := os.ReadFile(h.taskPath("todo", "001-an-old-finding.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := strings.Replace(string(data), "title: An old finding\n", "title: An old finding\nstatus: todo\n", 1)
+	if err := os.WriteFile(h.path(".backlog", "tasks", "001-an-old-finding.md"), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(h.taskPath("todo", "001-an-old-finding.md")); err != nil {
 		t.Fatal(err)
 	}
 

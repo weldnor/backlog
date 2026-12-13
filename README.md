@@ -339,9 +339,10 @@ operated on reliably; warnings mean it is readable but violates a convention. Th
 errors, so it can gate a commit hook.
 
 `--fix` repairs only what has a single unambiguous correction: renaming a file
-whose slug drifted from its title, moving a file into the folder for its
-status (including every file left in the old flat layout — see below),
-adding a missing format version, writing
+whose slug drifted from its title, removing the `status` field a file from
+before schema 2 still carries (the file stays in its folder, which is its
+status — see below), moving every file left in the old flat layout into the
+folder its `status` field names, adding a missing format version, writing
 `priority: medium` into a file that declares no priority, normalising timestamp
 formatting and de-duplicating tags. A priority outside the permitted set is
 something someone typed deliberately, so it is reported and left as it is.
@@ -413,23 +414,48 @@ two agents on parallel branches do not conflict on the same lines.
 ```
 .backlog/
   tasks/
-    new/       # one folder per status; a task's file lives in the folder
-    todo/      # for the status its frontmatter declares, and moves when
-    doing/     # the status changes
+    new/       # one folder per status; the folder a task's file lies in
+    todo/      # is the task's status, and the file moves when the status
+    doing/     # changes
     done/
     declined/
   hooks/       # scripts run around add/set/edit/rm — see Hooks below
 ```
 
-The frontmatter `status` is the source of truth; the folder mirrors it, so a
-status edited by hand is reported by `validate` and put right by
-`validate --fix`. A status folder that git did not carry because it was empty
-is simply created the first time a task needs it.
+The folder is the only record of a task's status: the file itself does not
+say. Moving a file to another status folder by hand — with `git mv` or a file
+manager — is a status change like `backlog set`, and every command agrees with
+it (only the decline rules below still apply: a file moved into `declined/`
+needs a `reason`, and one moved out of it must lose its reason). `backlog show`
+and every `--json` output report the status. A status folder that git did not
+carry because it was empty is simply created the first time a task needs it.
+
+### Upgrading from schema 1
+
+Before schema 2 every task file also carried a `status:` line, which was the
+source of truth while the folder mirrored it. A file in a status folder that
+still has that line is read normally, with its status taken from the folder
+whatever the line says; `validate` reports the line as a repairable warning,
+naming both values when they disagree, and any write to the task drops it.
+To migrate a backlog in one go:
+
+```
+backlog validate             # read any "the status field says ..." warnings first
+backlog validate --fix
+git add -A .backlog && git commit -m "Drop the status field from backlog tasks"
+```
+
+When the line and the folder disagree, `--fix` keeps the folder and drops the
+line. If the line was the edit someone meant, move the file into the right
+folder (or run `backlog set`) before `--fix`. Binaries older than schema 2
+report files without a `status:` line as invalid, so everyone on a project
+upgrades together.
 
 ### Upgrading from the flat layout
 
 Backlogs written by earlier versions keep every task directly in
-`.backlog/tasks/`. Those files are still read and written, so nothing
+`.backlog/tasks/`. Those files have no folder, so their `status:` line is
+still what their status is read from. They are still read and written, so nothing
 disappears after an upgrade, but every command prints a warning to stderr —
 and `backlog serve` shows a banner — until they are moved:
 
@@ -441,7 +467,7 @@ git add -A .backlog && git commit -m "Move backlog tasks into status folders"
 The warning never changes the exit status or what goes to stdout, so `--json`
 pipelines keep working in the meantime. A single old-layout task that is
 saved for any other reason (a `set`, an edit in the UI) moves into its folder
-on its own.
+on its own, and loses its `status:` line on the way.
 
 Files are named `<id>-<slug>.md`, where the identifier is the lowest unused
 positive integer, zero-padded to three digits, and the slug is a kebab-case
@@ -451,7 +477,6 @@ reduction of the title with non-ASCII letters kept as they are.
 ---
 id: 1
 title: Session cache is not safe for concurrent readers
-status: new
 priority: medium
 tags:
   - bug
@@ -460,7 +485,7 @@ links:
   - type: blocked-by
     id: 2
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T20:59:51Z
   author: agent
   source:
@@ -477,7 +502,7 @@ Two goroutines write the map without a lock.
 The frontmatter is split by one question: **would a person edit this field on
 purpose?**
 
-- **Top level — author-owned.** `id`, `title`, `status`, `priority`, `reason`,
+- **Top level — author-owned.** `id`, `title`, `priority`, `reason`,
   `assignee`, `tags`, `links`. Safe to edit by hand. A field the CLI does not
   recognise is preserved on write and reported only as a warning, leaving
   room to experiment.
@@ -491,15 +516,14 @@ field existed keeps working — and `validate` reports it as a repairable warnin
 until `validate --fix`, or any other write to that file, adds the line. A value
 outside the three is kept as written and reported as an error.
 
-`status` is one of `new`, `todo`, `doing`, `done` or `declined`. `new` is where
-every task lands at capture, before anyone has decided whether it is worth
-doing at all; `backlog add` always writes it, regardless of who or what ran
-the command. `done` and `declined` are terminal — the task is finished, either
-acted on or deliberately not. Status is the only record of where a task
-stands; its file never moves.
+The status — the folder — is one of `new`, `todo`, `doing`, `done` or
+`declined`. `new` is where every task lands at capture, before anyone has
+decided whether it is worth doing at all; `backlog add` always puts it there,
+regardless of who or what ran the command. `done` and `declined` are terminal
+— the task is finished, either acted on or deliberately not.
 
 `reason` is the prose explaining a decline, and is present **exactly when** the
-status is `declined`: a declined task without one is an error, and so is a
+file lies in `declined/`: a declined task without one is an error, and so is a
 reason on a task in any other status. Neither is repairable — one needs prose
 written and the other needs prose deleted, and both are judgements. Reopening a
 declined task removes the field, because it describes a state the task is no

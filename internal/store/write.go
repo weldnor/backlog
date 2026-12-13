@@ -82,6 +82,7 @@ func (s *Store) Create(t *task.Task) error {
 			}
 		}
 		t.Path = final
+		t.MarkWritten()
 		return nil
 	}
 }
@@ -122,6 +123,7 @@ func (s *Store) Save(t *task.Task) error {
 		}
 	}
 	t.Path = target
+	t.MarkWritten()
 	return nil
 }
 
