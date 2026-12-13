@@ -1,14 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/weldnor/backlog/internal/hooks"
-	"github.com/weldnor/backlog/internal/store"
+	"github.com/weldnor/backlog/internal/ops"
 	"github.com/weldnor/backlog/internal/task"
 )
 
@@ -59,18 +58,20 @@ func runAdd(env Env, args []string) error {
 		return err
 	}
 
-	t := task.New(text, *description, tags, files, refs, *author, *priority, store.Provenance(st.Project), time.Now())
-	t.Links = task.NormalizeLinks(links)
-	t.Assignee = strings.TrimSpace(*assignee)
-	// t has no id or file yet: those are claimed atomically as part of the
-	// write itself, so a pre-add hook necessarily runs before either exists.
-	if err := hooks.RunPre(env.Stderr, st.Root, st.Project, hooks.PreAdd, t, nil); err != nil {
-		return err
+	t, err := ops.Add(st, env.Stderr, ops.AddRequest{
+		Title:       text,
+		Description: *description,
+		Tags:        tags,
+		Files:       files,
+		Refs:        refs,
+		Links:       links,
+		Author:      *author,
+		Priority:    *priority,
+		Assignee:    *assignee,
+	})
+	if err != nil {
+		return opsError(err)
 	}
-	if err := st.Create(t); err != nil {
-		return err
-	}
-	hooks.Run(env.Stderr, st.Root, st.Project, hooks.PostAdd, t, nil)
 
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))
@@ -270,69 +271,21 @@ func runSet(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	t, err := st.Find(id)
-	if err != nil {
-		return err
-	}
-
-	// A reason on its own revises the prose of a decline that already stands;
-	// it is not a way to record one without saying so.
-	if *status == "" && *reason != "" && t.Status != task.StatusDeclined {
-		return usagef("task %d is %s, not %s; --reason applies only to a %s task",
-			t.ID, t.Status, task.StatusDeclined, task.StatusDeclined)
-	}
-	// A task cannot finish ahead of what it is blocked-by: that link says
-	// another task's work must land first, and the only way around it is to
-	// edit the link, not to race it to done.
-	if *status == task.StatusDone {
-		all, err := st.Tasks()
-		if err != nil {
-			return err
-		}
-		if blockers := task.Blockers(t, all); len(blockers) > 0 {
-			return usagef("task %d cannot be marked done: %s; finish, decline, or unlink it first",
-				t.ID, task.DescribeBlockers(blockers))
-		}
-	}
-	prevStatus, prevPriority := t.Status, t.Priority
-	// The pre-hook sees the task as it currently stands, plus what is being
-	// proposed, and runs before any of it is applied - a decline leaves t
-	// untouched.
-	if err := hooks.RunPre(env.Stderr, st.Root, st.Project, hooks.PreSet, t, map[string]string{
-		"BACKLOG_NEW_STATUS":   *status,
-		"BACKLOG_NEW_PRIORITY": *priority,
-		"BACKLOG_NEW_REASON":   *reason,
-		"BACKLOG_NEW_REFS":     strings.Join(refs, ","),
-	}); err != nil {
-		return err
-	}
-	if *status != "" {
-		// Leaving declined drops the reason: it describes a state the task is
-		// no longer in, and git keeps what it said.
-		if t.Status == task.StatusDeclined && *status != task.StatusDeclined {
-			t.Reason = ""
-		}
-		t.Status = *status
-	}
+	change := ops.SetChange{Status: *status, Priority: *priority, AddRefs: refs}
 	if *reason != "" {
-		t.Reason = *reason
+		change.Reason = reason
 	}
-	if *priority != "" {
-		t.Priority = *priority
-	}
-	for _, ref := range refs {
-		if strings.TrimSpace(ref) == "" {
-			return usagef("a reference may not be empty")
+	t, err := ops.Update(st, env.Stderr, id, ops.Change{Set: &change})
+	if err != nil {
+		// A reason on its own revises the prose of a decline that already
+		// stands; it is not a way to record one without saying so.
+		var inv *ops.InvalidError
+		if errors.As(err, &inv) && inv.Rule == ops.RuleReasonNotDeclined && inv.Task != nil {
+			return usagef("task %d is %s, not %s; --reason applies only to a %s task",
+				inv.Task.ID, inv.Task.Status, task.StatusDeclined, task.StatusDeclined)
 		}
-		t.AddRef(ref)
+		return opsError(err)
 	}
-	if err := st.Save(t); err != nil {
-		return err
-	}
-	hooks.Run(env.Stderr, st.Root, st.Project, hooks.PostSet, t, map[string]string{
-		"BACKLOG_PREVIOUS_STATUS":   prevStatus,
-		"BACKLOG_PREVIOUS_PRIORITY": prevPriority,
-	})
 
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))
@@ -356,17 +309,10 @@ func runRm(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	t, err := st.Find(id)
+	t, err := ops.Remove(st, env.Stderr, id)
 	if err != nil {
-		return err
+		return opsError(err)
 	}
-	if err := hooks.RunPre(env.Stderr, st.Root, st.Project, hooks.PreRemove, t, nil); err != nil {
-		return err
-	}
-	if _, err := st.Remove(id); err != nil {
-		return err
-	}
-	hooks.Run(env.Stderr, st.Root, st.Project, hooks.PostRemove, t, nil)
 
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))

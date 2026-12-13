@@ -1,12 +1,11 @@
 ---
 id: 2
 title: Add version command
-status: todo
 priority: low
 tags: []
 links: []
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T23:02:08Z
   author: agent
   source:

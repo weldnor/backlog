@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/weldnor/backlog/internal/hooks"
-	"github.com/weldnor/backlog/internal/store"
+	"github.com/weldnor/backlog/internal/ops"
 	"github.com/weldnor/backlog/internal/task"
 )
 
@@ -52,13 +51,9 @@ func runLinkAdd(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	t, err := st.Find(id)
+	t, err := ops.LinkAdd(st, env.Stderr, id, task.Link{Type: typ, ID: target})
 	if err != nil {
-		return err
-	}
-	newLinks := task.NormalizeLinks(append(append([]task.Link{}, t.Links...), task.Link{Type: typ, ID: target}))
-	if err := saveLinks(env, st, t, newLinks); err != nil {
-		return err
+		return opsError(err)
 	}
 
 	if *asJSON {
@@ -83,19 +78,9 @@ func runLinkRm(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	t, err := st.Find(id)
+	t, err := ops.LinkRemove(st, env.Stderr, id, task.Link{Type: typ, ID: target})
 	if err != nil {
-		return err
-	}
-	newLinks := make([]task.Link, 0, len(t.Links))
-	for _, l := range t.Links {
-		if l.Type == typ && l.ID == target {
-			continue
-		}
-		newLinks = append(newLinks, l)
-	}
-	if err := saveLinks(env, st, t, newLinks); err != nil {
-		return err
+		return opsError(err)
 	}
 
 	if *asJSON {
@@ -127,22 +112,4 @@ func linkArgs(args []string) (id int, typ string, target int, err error) {
 		return 0, "", 0, err
 	}
 	return id, typ, target, nil
-}
-
-// saveLinks fires the same pre/post edit hooks `edit --link` does — a link
-// change is content, not workflow state — and saves.
-func saveLinks(env Env, st *store.Store, t *task.Task, newLinks []task.Link) error {
-	if err := hooks.RunPre(env.Stderr, st.Root, st.Project, hooks.PreEdit, t, map[string]string{
-		"BACKLOG_NEW_TITLE":       "",
-		"BACKLOG_NEW_DESCRIPTION": "",
-		"BACKLOG_NEW_LINKS":       strings.Join(linkStrings(newLinks), ","),
-	}); err != nil {
-		return err
-	}
-	t.Links = newLinks
-	if err := st.Save(t); err != nil {
-		return err
-	}
-	hooks.Run(env.Stderr, st.Root, st.Project, hooks.PostEdit, t, nil)
-	return nil
 }

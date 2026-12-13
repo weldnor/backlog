@@ -1,0 +1,45 @@
+◆ backlog  demo                                                                                                  view board  sort priority, id  ● live
+ ◌ new                      2 │ ○ todo                    2 │ ◐ doing                   1 │ ● done                    1 │ ⊘ declined                1
+──────────────────────────────│─────────────────────────────│─────────────────────────────│─────────────────────────────│─────────────────────────────
+›#3                    ▲ high │ #1                   ▲ high │ #4                 ● medium │ #6                 ● medium │ #5                    ▽ low
+  Origin header not checked   │  Watcher misses renames on  │  Board columns overflow at  │  Add a version command      │  Flaky end-to-end serve
+  on PATCH                    │  Windows                    │  80 columns                 │                             │  test
+  #webui #security            │  #tui #store         @anton │  #tui               @claude │                             │
+                              │                             │                             │                             │
+ #2                  ● medium │ #7                    ▽ low │                             │                             │
+  Filter drops tasks with     │  Release notes for the TUI  │                             │                             │
+  uppercase tags              │                             │                             │                             │
+  #webui                      │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+                              │                             │                             │                             │
+ BOARD   j/k move  ⏎ open  tab list  h/l column  H/L move card  a add  s status  p priority  e edit  / filter  ? help  q quit

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/weldnor/backlog/internal/hooks"
+	"github.com/weldnor/backlog/internal/ops"
 	"github.com/weldnor/backlog/internal/task"
 )
 
@@ -72,50 +72,29 @@ func runEdit(env Env, args []string) error {
 		newLinks = task.NormalizeLinks(parsed)
 	}
 
+	change := ops.EditChange{}
+	if *title != "" {
+		change.Title = title
+	}
+	if *description != "" {
+		change.Description = description
+	}
+	if tags.touched {
+		newTags := []string(tags.stringList)
+		change.Tags = &newTags
+	}
+	if links.touched {
+		change.Links = &newLinks
+	}
+
 	st, err := openStore(env)
 	if err != nil {
 		return err
 	}
-	t, err := st.Find(id)
+	t, err := ops.Edit(st, env.Stderr, id, change)
 	if err != nil {
-		return err
+		return opsError(err)
 	}
-	for _, l := range newLinks {
-		if l.ID == t.ID {
-			return usagef("task %d cannot link to itself", t.ID)
-		}
-	}
-
-	newTags := t.Tags
-	if tags.touched {
-		newTags = task.NormalizeTags(tags.stringList)
-	}
-	// Runs before anything on t changes, so a decline leaves it untouched.
-	if err := hooks.RunPre(env.Stderr, st.Root, st.Project, hooks.PreEdit, t, map[string]string{
-		"BACKLOG_NEW_TITLE":       *title,
-		"BACKLOG_NEW_DESCRIPTION": *description,
-		"BACKLOG_NEW_TAGS":        strings.Join(newTags, ","),
-		"BACKLOG_NEW_LINKS":       strings.Join(linkStrings(newLinks), ","),
-	}); err != nil {
-		return err
-	}
-
-	if *title != "" {
-		t.Title = strings.TrimSpace(*title)
-	}
-	if *description != "" {
-		t.SetBody(*description)
-	}
-	if tags.touched {
-		t.Tags = newTags
-	}
-	if links.touched {
-		t.Links = newLinks
-	}
-	if err := st.Save(t); err != nil {
-		return err
-	}
-	hooks.Run(env.Stderr, st.Root, st.Project, hooks.PostEdit, t, nil)
 
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))

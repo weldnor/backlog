@@ -406,6 +406,21 @@ The UI is a single embedded page with no network dependency of its own — its
 one font is vendored into the binary — so it works with `backlog` installed
 on a machine with no internet access, the same as every other command.
 
+### `backlog version`
+
+```
+backlog version            # backlog 0.5.0 (b1f63b14c5ec, 2026-12-13T20:16:37Z)
+backlog version --short    # 0.5.0
+backlog version --json
+```
+
+Prints the release version and, when the binary was built inside a git
+checkout, the commit it was built from, that commit's time, and `modified` if
+the working tree had uncommitted changes. The commit comes from what `go build`
+records in every binary on its own; a binary installed with
+`go install github.com/weldnor/backlog@latest` carries no checkout and reports
+the version alone. `backlog --version` and `-v` are the same command.
+
 ## The task file format
 
 One markdown file per task, so that each operation touches exactly one file and
@@ -736,3 +751,10 @@ just build-web        # cd frontend && npm ci && npm run build
 CI rebuilds the bundle from source and fails if the committed output under
 `internal/webui/web/` is not in sync, so a stale bundle cannot land on the
 default branch.
+
+The release version lives in `internal/cli/versioncmd.go` (`Version`) and is
+compiled into the binary. Bump it in the same change as anything a user can
+notice — a new command or flag, changed output, a change to the task format
+or the skills: minor for features, patch for fixes. It also stamps the
+installed agent skills, so after a bump run `go run . init` to refresh this
+repository's own copies under `.claude/skills/` and commit them.

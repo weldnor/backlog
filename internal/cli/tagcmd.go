@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/weldnor/backlog/internal/hooks"
-	"github.com/weldnor/backlog/internal/store"
-	"github.com/weldnor/backlog/internal/task"
+	"github.com/weldnor/backlog/internal/ops"
 )
 
 // runTag dispatches the two tag-maintenance subcommands. A tag lives only as
@@ -51,14 +49,9 @@ func runTagRm(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	changed, err := updateTags(env, st, func(t *task.Task) ([]string, bool) {
-		if !t.HasTag(name) {
-			return nil, false
-		}
-		return withoutTag(t.Tags, name), true
-	})
+	changed, err := ops.TagRemove(st, env.Stderr, name)
 	if err != nil {
-		return err
+		return opsError(err)
 	}
 
 	if *asJSON {
@@ -93,16 +86,9 @@ func runTagRename(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	changed, err := updateTags(env, st, func(t *task.Task) ([]string, bool) {
-		if !t.HasTag(oldName) {
-			return nil, false
-		}
-		// NormalizeTags drops the duplicate this creates when a task already
-		// carries newName under a different case, or both spellings at once.
-		return task.NormalizeTags(append(withoutTag(t.Tags, oldName), newName)), true
-	})
+	changed, err := ops.TagRename(st, env.Stderr, oldName, newName)
 	if err != nil {
-		return err
+		return opsError(err)
 	}
 
 	if *asJSON {
@@ -113,56 +99,4 @@ func runTagRename(env Env, args []string) error {
 		fmt.Fprintln(env.Stdout, "  "+taskLine(t))
 	}
 	return nil
-}
-
-// updateTags applies mutate to every task in the store, saving and collecting
-// those it reports changing. Tasks are visited in ascending identifier order,
-// the same order every other listing uses. mutate computes the resulting tag
-// list without touching t, so t still reflects the task's current state when
-// the pre-edit hook runs; a decline leaves it untouched, matching `edit`. A
-// tag change is content, not workflow state, so it fires the same pre-edit
-// and post-edit hooks `backlog edit` does — once per task it actually
-// changes. A decline aborts the whole command: tasks already saved by an
-// earlier iteration stay changed, the way a `st.Save` failure already leaves
-// the loop.
-func updateTags(env Env, st *store.Store, mutate func(*task.Task) ([]string, bool)) ([]*task.Task, error) {
-	tasks, err := st.Tasks()
-	if err != nil {
-		return nil, err
-	}
-	task.SortByID(tasks)
-	var changed []*task.Task
-	for _, t := range tasks {
-		newTags, ok := mutate(t)
-		if !ok {
-			continue
-		}
-		if err := hooks.RunPre(env.Stderr, st.Root, st.Project, hooks.PreEdit, t, map[string]string{
-			"BACKLOG_NEW_TITLE":       "",
-			"BACKLOG_NEW_DESCRIPTION": "",
-			"BACKLOG_NEW_TAGS":        strings.Join(newTags, ","),
-		}); err != nil {
-			return nil, err
-		}
-		t.Tags = newTags
-		if err := st.Save(t); err != nil {
-			return nil, err
-		}
-		hooks.Run(env.Stderr, st.Root, st.Project, hooks.PostEdit, t, nil)
-		changed = append(changed, t)
-	}
-	return changed, nil
-}
-
-// withoutTag returns tags with every entry equal to name, case-insensitively,
-// removed.
-func withoutTag(tags []string, name string) []string {
-	out := make([]string, 0, len(tags))
-	for _, t := range tags {
-		if strings.EqualFold(t, name) {
-			continue
-		}
-		out = append(out, t)
-	}
-	return out
 }

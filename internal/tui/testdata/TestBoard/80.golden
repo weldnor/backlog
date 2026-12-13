@@ -1,0 +1,24 @@
+◆ backlog  demo                            view board  sort priority, id  ● live
+ ◌ new        2 │ ○ todo       2 │ ◐ doing      1 │ ● done     1 │ ⊘ declined 1
+────────────────│────────────────│────────────────│──────────────│──────────────
+›#3      ▲ high │ #1      ▲ high │ #4    ● medium │ z to unfold  │ z to unfold
+  Origin header │  Watcher       │  Board columns │              │
+  not checked…  │  misses…       │  overflow at…  │              │
+  #webui #sec…  │  #tui … @anton │  #tui  @claude │              │
+                │                │                │              │
+ #2    ● medium │ #7       ▽ low │                │              │
+  Filter drops  │  Release notes │                │              │
+  tasks with…   │  for the TUI   │                │              │
+  #webui        │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+                │                │                │              │
+ BOARD   j/k move  ⏎ open  tab list  h/l column  H/L move card  ? help  q quit

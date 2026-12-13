@@ -1,0 +1,24 @@
+◆ backlog  demo                             view list  sort priority, id  ● live
+
+ #1 · ○ todo · ▲ high
+
+ Watcher misses renames on Windows
+
+ tags      #tui #store
+ assignee  anton
+ created   2026-12-12 12:00 · agent
+ source    main @ 4f2a9c1
+ files     internal/store/store.go
+ links     —
+ ──────────────────────────────────────────────────────────────────────────────
+ Renaming a task file in Explorer is not picked up
+ until the next full reload.
+
+
+
+
+
+
+
+
+ DETAIL   j/k scroll  esc back  a add  s status  p priority  ? help  q quit
