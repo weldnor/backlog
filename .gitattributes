@@ -1,0 +1,6 @@
+# Every text file is LF in the repository and in every checkout, whatever
+# core.autocrlf says on the machine; .editorconfig says the same to editors.
+* text=auto eol=lf
+
+*.woff binary
+*.woff2 binary
