@@ -53,7 +53,7 @@ The pipeline SHALL run a build job that compiles the module with `go build ./...
 - **THEN** the build job fails and reports the compiler error
 
 ### Requirement: Frontend build job
-The pipeline SHALL run a job that rebuilds the `browse` web UI from its
+The pipeline SHALL run a job that rebuilds the embedded web UI from its
 front-end source using a pinned JavaScript toolchain version, and SHALL fail if
 the committed, embedded build output does not match the freshly built output.
 The pinned toolchain version SHALL be declared in the repository (for example a

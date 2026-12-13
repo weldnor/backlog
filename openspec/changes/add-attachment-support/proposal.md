@@ -11,7 +11,7 @@ paste it into the description as prose, or leave it out.
 clothes: each is a pointer from a task to something else. Keeping them as two
 separate flags, two separate frontmatter keys, and two separate JSON fields
 buys no real distinction — a file path and a URL are both "evidence for this
-finding" — while doubling the surface every consumer (CLI, store, browse API,
+finding" — while doubling the surface every consumer (CLI, store, web UI API,
 frontend) has to carry.
 
 This change merges them into one `attachments` concept with two kinds,
@@ -43,7 +43,7 @@ exists elsewhere. Compatibility with the old `metadata.source.files` /
   attachment missing exactly one of `path`/`url` for its `type`, a
   backlog-owned file that no longer exists on disk, and a file physically
   present under `.backlog/attachments/<id>/` that no attachment references.
-- The browse UI's JSON API replaces `files`/`refs` on create with
+- The web UI's JSON API replaces `files`/`refs` on create with
   `attachments`, and gains `POST /api/tasks/{id}/attachments` (JSON body for a
   reference, multipart upload for a stored file) and
   `DELETE /api/tasks/{id}/attachments` (by `type`+`value`) so the web UI can
@@ -69,7 +69,7 @@ _None._
   `--ref`; a new `attach` command (`add`/`rm` subcommands) covers
   reference-only and stored-file attachments, including `rm`'s cleanup of a
   stored file; `rm` additionally removes a task's attachment directory.
-- `browse-ui`: task detail, creation and the JSON API are updated for
+- `web-ui`: task detail, creation and the JSON API are updated for
   `attachments` in place of `files`/`refs`, and gain endpoints and UI for
   adding and removing attachments (including file upload) from an existing
   task.
@@ -79,7 +79,7 @@ _None._
 - Backend: `internal/task` (`Attachment` type, frontmatter read/write,
   closed-key validation), `internal/store` (attachment directory helpers,
   `rm` cleanup), `internal/cli` (`add`, new `attachcmd.go`, `rm`), `internal/
-  validate` (new checks), `internal/taskview`, `internal/browse/handlers.go`
+  validate` (new checks), `internal/taskview`, `internal/webui/handlers.go`
   (create/patch bodies, two new routes).
 - Frontend: `frontend/src/api.ts` (types, new client calls),
   `frontend/src/components/EditForm.tsx`, `MetadataAside.tsx` (or a new

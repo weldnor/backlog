@@ -64,7 +64,7 @@ jobs:
         working-directory: frontend
       - name: verify the committed bundle is in sync
         run: |
-          if ! git diff --exit-code -- internal/browse/web; then
-            echo "internal/browse/web/ is out of date: run 'just build-web' and commit the result."
+          if ! git diff --exit-code -- internal/webui/web; then
+            echo "internal/webui/web/ is out of date: run 'just build-web' and commit the result."
             exit 1
           fi

@@ -626,12 +626,12 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 	}
 }
 
-// browseServer starts `backlog browse` against dir as a real subprocess and
+// startServe starts `backlog serve` against dir as a real subprocess and
 // returns its base URL, ready to receive requests. It is shut down (SIGINT,
 // the same signal Ctrl+C sends) and reaped when the test ends.
-func browseServer(t *testing.T, dir string) string {
+func startServe(t *testing.T, dir string) string {
 	t.Helper()
-	cmd := exec.Command(binary, "browse", "--port", "0", "--no-open", "--json")
+	cmd := exec.Command(binary, "serve", "--port", "0", "--no-open", "--json")
 	cmd.Dir = dir
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -639,7 +639,7 @@ func browseServer(t *testing.T, dir string) string {
 	}
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
-		t.Fatalf("starting backlog browse: %v", err)
+		t.Fatalf("starting backlog serve: %v", err)
 	}
 
 	var v struct {
@@ -657,17 +657,17 @@ func browseServer(t *testing.T, dir string) string {
 		select {
 		case err := <-done:
 			if err != nil {
-				t.Errorf("backlog browse did not exit cleanly: %v", err)
+				t.Errorf("backlog serve did not exit cleanly: %v", err)
 			}
 		case <-time.After(5 * time.Second):
-			t.Error("backlog browse did not exit within 5s of an interrupt")
+			t.Error("backlog serve did not exit within 5s of an interrupt")
 			cmd.Process.Kill()
 		}
 	})
 	return v.URL
 }
 
-func browseAPI(t *testing.T, method, url string, body any) (int, []byte) {
+func serveAPI(t *testing.T, method, url string, body any) (int, []byte) {
 	t.Helper()
 	var reader io.Reader
 	if body != nil {
@@ -696,25 +696,25 @@ func browseAPI(t *testing.T, method, url string, body any) (int, []byte) {
 	return res.StatusCode, got
 }
 
-// TestBrowseAPIMatchesCLI drives `backlog browse`'s HTTP API directly —
+// TestServeAPIMatchesCLI drives `backlog serve`'s HTTP API directly —
 // create, list, and an edit through every status transition, including
 // title/description/tags, which only the UI can reach — and asserts the
 // resulting task files match what the equivalent `add`/`set` CLI invocations
 // produce against a separate, otherwise identical backlog.
-func TestBrowseAPIMatchesCLI(t *testing.T) {
+func TestServeAPIMatchesCLI(t *testing.T) {
 	uiDir := gitProject(t)
 	mustBacklog(t, uiDir, "init")
 	cliDir := gitProject(t)
 	mustBacklog(t, cliDir, "init")
 
-	base := browseServer(t, uiDir)
+	base := startServe(t, uiDir)
 
 	// Create, the way `add` would.
 	createBody := map[string]any{
 		"title": "Race in session cache", "description": "Two goroutines write the map without a lock.",
 		"tags": []string{"bug", "concurrency"}, "priority": "high",
 	}
-	status, respBody := browseAPI(t, http.MethodPost, base+"/api/tasks", createBody)
+	status, respBody := serveAPI(t, http.MethodPost, base+"/api/tasks", createBody)
 	if status != http.StatusCreated {
 		t.Fatalf("POST /api/tasks status = %d: %s", status, respBody)
 	}
@@ -726,7 +726,7 @@ func TestBrowseAPIMatchesCLI(t *testing.T) {
 		"--tag", "bug", "--tag", "concurrency", "--priority", "high", "--author", "human")
 
 	// List: the default view should show exactly the one todo task.
-	status, respBody = browseAPI(t, http.MethodGet, base+"/api/tasks", nil)
+	status, respBody = serveAPI(t, http.MethodGet, base+"/api/tasks", nil)
 	if status != http.StatusOK {
 		t.Fatalf("GET /api/tasks status = %d: %s", status, respBody)
 	}
@@ -744,7 +744,7 @@ func TestBrowseAPIMatchesCLI(t *testing.T) {
 		"tags":        []string{"bug", "concurrency", "race"},
 	}
 	taskURL := fmt.Sprintf("%s/api/tasks/%d", base, created.ID)
-	status, respBody = browseAPI(t, http.MethodPatch, taskURL, patchBody)
+	status, respBody = serveAPI(t, http.MethodPatch, taskURL, patchBody)
 	if status != http.StatusOK {
 		t.Fatalf("PATCH title/description/tags status = %d: %s", status, respBody)
 	}
@@ -759,7 +759,7 @@ func TestBrowseAPIMatchesCLI(t *testing.T) {
 		{"todo", ""},
 	} {
 		body := map[string]any{"status": step.status, "reason": step.reason}
-		status, respBody = browseAPI(t, http.MethodPatch, taskURL, body)
+		status, respBody = serveAPI(t, http.MethodPatch, taskURL, body)
 		if status != http.StatusOK {
 			t.Fatalf("PATCH status=%s failed: %d: %s", step.status, status, respBody)
 		}
@@ -770,7 +770,7 @@ func TestBrowseAPIMatchesCLI(t *testing.T) {
 	mustBacklog(t, cliDir, "set", "1", "declined", "--reason", "superseded by a different fix")
 	mustBacklog(t, cliDir, "set", "1", "todo")
 
-	// The browse-only fields have no CLI equivalent to compare against
+	// The UI-only fields have no CLI equivalent to compare against
 	// directly, so apply the same edit through the file the CLI wrote, using
 	// the same on-disk format both sides produce.
 	cliFile := filepath.Join(cliDir, ".backlog", "tasks", "todo", "001-race-in-session-cache.md")
@@ -807,11 +807,11 @@ func TestBrowseAPIMatchesCLI(t *testing.T) {
 		return strings.Join(out, "\n")
 	}
 	if strip(uiFinal) != strip(cliFinal) {
-		t.Errorf("browse-produced file does not match the CLI-equivalent sequence:\n--- browse ---\n%s\n--- cli ---\n%s", uiFinal, cliFinal)
+		t.Errorf("UI-produced file does not match the CLI-equivalent sequence:\n--- ui ---\n%s\n--- cli ---\n%s", uiFinal, cliFinal)
 	}
 
 	// GET reflects the same state PATCH just wrote.
-	status, respBody = browseAPI(t, http.MethodGet, taskURL, nil)
+	status, respBody = serveAPI(t, http.MethodGet, taskURL, nil)
 	if status != http.StatusOK {
 		t.Fatalf("GET %s status = %d: %s", taskURL, status, respBody)
 	}
@@ -825,7 +825,7 @@ func TestBrowseAPIMatchesCLI(t *testing.T) {
 	}
 
 	if got := backlog(t, uiDir, "validate"); got.code != 0 {
-		t.Errorf("validate exited %d after the browse-driven round trip: %s", got.code, got.stdout+got.stderr)
+		t.Errorf("validate exited %d after the UI-driven round trip: %s", got.code, got.stdout+got.stderr)
 	}
 }
 

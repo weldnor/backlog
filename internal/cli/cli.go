@@ -66,7 +66,7 @@ func commands() []command {
 		{"rm", "delete a task", runRm},
 		{"stats", "summarize the backlog by status, priority and tag", runStats},
 		{"validate", "check the backlog for problems", runValidate},
-		{"browse", "start a local web UI for the backlog", runBrowse},
+		{"serve", "start a local web UI for people to browse and edit the backlog", runServe},
 	}
 }
 

@@ -5,11 +5,11 @@ import (
 	"log"
 	"net"
 
-	"github.com/weldnor/backlog/internal/browse"
+	"github.com/weldnor/backlog/internal/webui"
 )
 
-func runBrowse(env Env, args []string) error {
-	fs := newFlagSet("browse")
+func runServe(env Env, args []string) error {
+	fs := newFlagSet("serve")
 	var (
 		host   = fs.String("host", "127.0.0.1", "the address to bind to; anything other than loopback is reachable from beyond this machine")
 		port   = fs.Int("port", 0, "the port to listen on; 0 asks the OS for a free one")
@@ -29,16 +29,16 @@ func runBrowse(env Env, args []string) error {
 	}
 
 	if !isLoopback(*host) {
-		fmt.Fprintf(env.Stderr, "backlog browse: binding to %s exposes an unauthenticated read/write API to anything that can reach this machine, not just this one\n", *host)
+		fmt.Fprintf(env.Stderr, "backlog serve: binding to %s exposes an unauthenticated read/write API to anything that can reach this machine, not just this one\n", *host)
 	}
 
 	printed := false
-	opts := browse.Options{
+	opts := webui.Options{
 		Host:    *host,
 		Port:    *port,
 		Open:    !*noOpen,
 		Version: Version,
-		Log:     log.New(env.Stderr, "backlog browse: ", 0),
+		Log:     log.New(env.Stderr, "backlog serve: ", 0),
 		Ready: func(url string) {
 			printed = true
 			if *asJSON {
@@ -47,11 +47,11 @@ func runBrowse(env Env, args []string) error {
 				}{URL: url})
 				return
 			}
-			fmt.Fprintf(env.Stdout, "backlog browse: listening at %s\n", url)
+			fmt.Fprintf(env.Stdout, "backlog serve: listening at %s\n", url)
 		},
 	}
 
-	err = browse.Serve(st, opts)
+	err = webui.Serve(st, opts)
 	if err != nil && !printed {
 		// The server never became ready — most commonly a port already in
 		// use — so nothing has been printed yet and this is a plain failure.

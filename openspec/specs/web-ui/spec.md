@@ -1,34 +1,34 @@
 ## Purpose
 
-Defines the local web UI started by the `browse` command: a second interface onto the same backlog store, built for the human loop of skimming what has accumulated, opening a task, editing it and moving to the next one without re-typing an identifier. Every machine-facing path keeps using the existing commands unchanged.
+Defines the local web UI started by the `serve` command: a second interface onto the same backlog store, built for the human loop of skimming what has accumulated, opening a task, editing it and moving to the next one without re-typing an identifier. Every machine-facing path keeps using the existing commands unchanged.
 
 ## Requirements
 
-### Requirement: Starting the browse server
-The CLI SHALL provide a `browse` command that starts a local HTTP server serving a web UI backed by the current backlog, and SHALL fail the way every other command does when no backlog is found. The server SHALL bind to `127.0.0.1` unless a different host is given, and SHALL listen on an OS-assigned free port unless a specific port is given. The command SHALL print the URL the UI is reachable at, SHALL open that URL in the system's default browser unless opening is suppressed, and SHALL run until interrupted, at which point it SHALL shut down and exit successfully.
+### Requirement: Starting the web UI server
+The CLI SHALL provide a `serve` command that starts a local HTTP server serving a web UI backed by the current backlog, and SHALL fail the way every other command does when no backlog is found. The server SHALL bind to `127.0.0.1` unless a different host is given, and SHALL listen on an OS-assigned free port unless a specific port is given. The command SHALL print the URL the UI is reachable at, SHALL open that URL in the system's default browser unless opening is suppressed, and SHALL run until interrupted, at which point it SHALL shut down and exit successfully.
 
 #### Scenario: Starting with defaults
-- **WHEN** `backlog browse` is run in a project with a backlog
+- **WHEN** `backlog serve` is run in a project with a backlog
 - **THEN** a server bound to `127.0.0.1` on an OS-assigned port is started, its URL is printed, and the default browser is opened to that URL
 
 #### Scenario: No backlog found
-- **WHEN** `backlog browse` is run in a directory with no backlog in it or any ancestor
+- **WHEN** `backlog serve` is run in a directory with no backlog in it or any ancestor
 - **THEN** the command exits non-zero and reports that no backlog was found, and no server is started
 
 #### Scenario: Choosing a port
-- **WHEN** `backlog browse` is run with a specific port requested
+- **WHEN** `backlog serve` is run with a specific port requested
 - **THEN** the server listens on that port, or the command exits non-zero if the port is already in use
 
 #### Scenario: Suppressing the browser
-- **WHEN** `backlog browse` is run with browser-opening suppressed
+- **WHEN** `backlog serve` is run with browser-opening suppressed
 - **THEN** the server starts and its URL is printed, and no browser is launched
 
 #### Scenario: Stopping the server
-- **WHEN** the running `backlog browse` process receives an interrupt
+- **WHEN** the running `backlog serve` process receives an interrupt
 - **THEN** the server shuts down and the command exits zero
 
 #### Scenario: Binding beyond loopback
-- **WHEN** `backlog browse` is run with a non-loopback host requested
+- **WHEN** `backlog serve` is run with a non-loopback host requested
 - **THEN** the server binds to that host and a warning is printed that the UI's write API is now reachable without authentication from beyond the local machine
 
 ### Requirement: Browsing the task list

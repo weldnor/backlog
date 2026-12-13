@@ -1,5 +1,5 @@
 // copyText writes text to the clipboard and reports whether it worked. The
-// async Clipboard API only exists in a secure context, and `backlog browse
+// async Clipboard API only exists in a secure context, and `backlog serve
 // --host` can serve the UI over plain http on a LAN address, so fall back to
 // the legacy copy command there.
 export async function copyText(text: string): Promise<boolean> {

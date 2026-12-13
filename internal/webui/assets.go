@@ -1,4 +1,4 @@
-package browse
+package webui
 
 import (
 	"embed"
@@ -6,7 +6,7 @@ import (
 )
 
 // webFS embeds the UI's assets: the page, its stylesheet and script, and the
-// vendored font. It ships inside the binary, so `backlog browse` needs no
+// vendored font. It ships inside the binary, so `backlog serve` needs no
 // network access to serve a fully styled page.
 //
 //go:embed all:web

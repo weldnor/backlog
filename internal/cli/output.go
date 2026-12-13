@@ -20,7 +20,7 @@ func (l *stringList) Set(v string) error {
 	return nil
 }
 
-// TaskView is the JSON shape of a task, shared with internal/browse so the
+// TaskView is the JSON shape of a task, shared with internal/webui so the
 // two never disagree about what one looks like. See internal/taskview.
 type TaskView = taskview.TaskView
 

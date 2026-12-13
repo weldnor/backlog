@@ -1,4 +1,4 @@
-package browse
+package webui
 
 import (
 	"encoding/json"
@@ -20,7 +20,7 @@ import (
 
 // hookDiag returns the writer hook diagnostics go to: opts.Log if the caller
 // gave one, discarded otherwise. A hook's own success or failure is not
-// something an HTTP client can be handed inline, so it goes wherever browse's
+// something an HTTP client can be handed inline, so it goes wherever the web UI's
 // other best-effort diagnostics go.
 func hookDiag(opts Options) io.Writer {
 	if opts.Log == nil {

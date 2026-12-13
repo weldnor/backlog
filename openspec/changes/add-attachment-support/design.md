@@ -30,7 +30,7 @@ old shape.
 - `backlog validate` treats a backlog-owned attachment the way it already
   treats task files: a missing one is an error, an unreferenced one on disk
   is a warning.
-- Parity between the CLI and the browse UI/JSON API, matching every other
+- Parity between the CLI and the web UI/JSON API, matching every other
   capability in this codebase.
 
 **Non-Goals:**
@@ -140,7 +140,7 @@ there is no bulk form to get wrong.
 
 ### `attach add`/`attach rm` fire the edit hooks, not the set hooks
 
-Today's `set --ref` fires `PreSet`/`PostSet` — the workflow-state hooks — because it rides along inside `set`. Once attachment mutation is its own command, it is grouped with `link add`/`link rm`, which fire `PreEdit`/`PostEdit` on the stated reasoning that "a link change is content, not workflow state" (`linkcmd.go`). An attachment is the same kind of thing — evidence and pointers, not a status — so `attach add`/`attach rm` and the two new browse endpoints all fire `PreEdit`/`PostEdit`, matching `link`, not `set`. A project with a hook keyed on `set`'s events for the old `--ref` behavior will need to move it to the edit hook; this is called out for the same reason the format break is: compatibility is not preserved here.
+Today's `set --ref` fires `PreSet`/`PostSet` — the workflow-state hooks — because it rides along inside `set`. Once attachment mutation is its own command, it is grouped with `link add`/`link rm`, which fire `PreEdit`/`PostEdit` on the stated reasoning that "a link change is content, not workflow state" (`linkcmd.go`). An attachment is the same kind of thing — evidence and pointers, not a status — so `attach add`/`attach rm` and the two new web UI endpoints all fire `PreEdit`/`PostEdit`, matching `link`, not `set`. A project with a hook keyed on `set`'s events for the old `--ref` behavior will need to move it to the edit hook; this is called out for the same reason the format break is: compatibility is not preserved here.
 
 ### `attach rm` deletes the backlog-owned file it points at
 

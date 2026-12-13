@@ -53,14 +53,14 @@ func interruptSelf(t *testing.T) {
 	}
 }
 
-func TestBrowseStartsPrintsURLAndShutsDownCleanly(t *testing.T) {
+func TestServeStartsPrintsURLAndShutsDownCleanly(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 
 	var stdout, stderr syncBuffer
 	env := Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir}
 	done := make(chan int, 1)
-	go func() { done <- Run(env, []string{"browse", "--port", "0", "--no-open", "--json"}) }()
+	go func() { done <- Run(env, []string{"serve", "--port", "0", "--no-open", "--json"}) }()
 
 	out := waitFor(t, stdout.String)
 	var v struct {
@@ -80,13 +80,13 @@ func TestBrowseStartsPrintsURLAndShutsDownCleanly(t *testing.T) {
 			t.Errorf("exit code = %d after a clean interrupt, want 0; stderr: %s", code, stderr.String())
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("backlog browse did not exit after SIGINT")
+		t.Fatal("backlog serve did not exit after SIGINT")
 	}
 }
 
-func TestBrowseFailsWithNoBacklog(t *testing.T) {
+func TestServeFailsWithNoBacklog(t *testing.T) {
 	h := newHarness(t) // no initBacklog: no .backlog anywhere under h.dir
-	code, _, stderr := h.run("browse", "--port", "0", "--no-open")
+	code, _, stderr := h.run("serve", "--port", "0", "--no-open")
 	if code == 0 {
 		t.Fatal("exit code = 0 with no backlog present, want non-zero")
 	}
@@ -95,7 +95,7 @@ func TestBrowseFailsWithNoBacklog(t *testing.T) {
 	}
 }
 
-func TestBrowseWarnsOnlyForNonLoopbackHost(t *testing.T) {
+func TestServeWarnsOnlyForNonLoopbackHost(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 
@@ -103,7 +103,7 @@ func TestBrowseWarnsOnlyForNonLoopbackHost(t *testing.T) {
 	var stdout, stderr syncBuffer
 	done := make(chan int, 1)
 	go func() {
-		done <- Run(Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir}, []string{"browse", "--port", "0", "--no-open", "--json"})
+		done <- Run(Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir}, []string{"serve", "--port", "0", "--no-open", "--json"})
 	}()
 	waitFor(t, stdout.String)
 	interruptSelf(t)
@@ -116,7 +116,7 @@ func TestBrowseWarnsOnlyForNonLoopbackHost(t *testing.T) {
 	var stdout2, stderr2 syncBuffer
 	done2 := make(chan int, 1)
 	go func() {
-		done2 <- Run(Env{Stdout: &stdout2, Stderr: &stderr2, Dir: h.dir}, []string{"browse", "--host", "0.0.0.0", "--port", "0", "--no-open", "--json"})
+		done2 <- Run(Env{Stdout: &stdout2, Stderr: &stderr2, Dir: h.dir}, []string{"serve", "--host", "0.0.0.0", "--port", "0", "--no-open", "--json"})
 	}()
 	waitFor(t, stdout2.String)
 	warned := waitFor(t, stderr2.String)
@@ -127,20 +127,20 @@ func TestBrowseWarnsOnlyForNonLoopbackHost(t *testing.T) {
 	<-done2
 }
 
-func TestBrowseWithRealOpenerStillStartsAndExitsCleanly(t *testing.T) {
+func TestServeWithRealOpenerStillStartsAndExitsCleanly(t *testing.T) {
 	// --no-open omitted deliberately: this exercises the real opener wiring.
 	// Whether the machine running this test has a browser launcher or not,
 	// the command must start, print its URL, and exit 0 on interrupt — a
 	// browser-launch failure is only logged, never fatal. The logging itself
 	// is covered deterministically by
-	// browse.TestServeLogsBrowserLaunchFailureAndKeepsServing.
+	// webui.TestServeLogsBrowserLaunchFailureAndKeepsServing.
 	h := newHarness(t)
 	h.initBacklog()
 
 	var stdout, stderr syncBuffer
 	done := make(chan int, 1)
 	go func() {
-		done <- Run(Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir}, []string{"browse", "--port", "0", "--json"})
+		done <- Run(Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir}, []string{"serve", "--port", "0", "--json"})
 	}()
 	waitFor(t, stdout.String)
 
@@ -151,6 +151,6 @@ func TestBrowseWithRealOpenerStillStartsAndExitsCleanly(t *testing.T) {
 			t.Errorf("exit code = %d, want 0: a browser-launch failure must not fail the command; stderr: %s", code, stderr.String())
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("backlog browse did not exit after SIGINT")
+		t.Fatal("backlog serve did not exit after SIGINT")
 	}
 }

@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
-// The build output lands directly in internal/browse/web/, the directory the
+// The build output lands directly in internal/webui/web/, the directory the
 // Go binary embeds with `go:embed all:web`. emptyOutDir wipes that directory
 // on every build, so nothing may be hand-placed there: the vendored Poppins
 // woff2 files come from @fontsource/poppins through style.css and are emitted
@@ -10,7 +10,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   base: "./",
-  // `npm run dev` talks to a running `backlog browse` (default port 4173)
+  // `npm run dev` talks to a running `backlog serve` (default port 4173)
   // for the API; override with BACKLOG_API=http://host:port.
   server: {
     proxy: {
@@ -18,7 +18,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "../internal/browse/web",
+    outDir: "../internal/webui/web",
     emptyOutDir: true,
   },
   test: {

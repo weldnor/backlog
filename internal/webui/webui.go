@@ -1,8 +1,8 @@
-// Package browse implements `backlog browse`: a local HTTP server serving a
+// Package webui implements `backlog serve`: a local HTTP server serving a
 // single-page web UI backed by a *store.Store, and the JSON API that UI
-// talks to. See openspec/changes/add-browse-command for the design this
+// talks to. See openspec/changes/archive/2026-09-01-add-browse-command for the design this
 // package implements.
-package browse
+package webui
 
 import (
 	"context"

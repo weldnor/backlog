@@ -28,13 +28,13 @@
 - [ ] 4.2 Extend `checkStructure` (or add alongside it): for each task with attachments, compute stray files under its attachment directory (files on disk not referenced by any of that task's attachments) and add warnings; separately, list attachment directories whose id has no corresponding task and add warnings — both not repairable, mirroring `StrayFiles`'s existing warnings.
 - [ ] 4.3 `internal/validate/*_test.go`: cases for a missing stored file (error), a stray file under an attachment directory (warning), an orphaned attachment directory (warning), and that a plain file-reference attachment (not under the attachment directory) is never checked for existence.
 
-## 5. Browse JSON API (`internal/browse`)
+## 5. Web UI JSON API (`internal/webui`)
 
 - [ ] 5.1 `handlers.go` `createRequest`: replace `Files []string` / `Refs []string` with `Attachments []attachmentJSON` (`{Type, Value string}` JSON `type`/`value`). Validate each entry the same way `parseAttachment` does; build `[]task.Attachment` and pass to `task.New`.
 - [ ] 5.2 `handlers.go` `patchRequest`/`applyPatch`: remove the `Refs *[]string` field and its handling entirely (attachments are no longer patchable in bulk, matching the CLI's `edit`/`set` having no `--attach`).
 - [ ] 5.3 New handlers registered in `newMux`: `POST /api/tasks/{id}/attachments` — if `Content-Type` is `multipart/form-data`, read the uploaded file part, call `st.StoreAttachment` and append a `file` attachment; otherwise decode a JSON `{type, value}` body via `parseAttachment`-equivalent validation and append directly. `DELETE /api/tasks/{id}/attachments` — read `type`/`value` from query parameters, find and remove the matching attachment, call `st.RemoveAttachmentFile` when its value is store-owned. Both save via `st.Save` and respond with `taskview.View(t)`; both fire `PreEdit`/`PostEdit`, matching 3.4, for parity with the CLI.
 - [ ] 5.4 `internal/taskview/taskview.go`: replace `SourceView.Files` and `MetaView.Refs` with `MetaView.Attachments []AttachmentView` (`AttachmentView{Type, Value string}` JSON `type`/`value`); update `View()` accordingly.
-- [ ] 5.5 `internal/browse/handlers_test.go`: update create/patch tests for the new body shape; add tests for the two new endpoints (JSON link add, multipart file upload, delete of each kind, 404/400 error cases) and for their effect on `GET /api/tasks/{id}`.
+- [ ] 5.5 `internal/webui/handlers_test.go`: update create/patch tests for the new body shape; add tests for the two new endpoints (JSON link add, multipart file upload, delete of each kind, 404/400 error cases) and for their effect on `GET /api/tasks/{id}`.
 
 ## 6. Frontend (`frontend/src`)
 
@@ -53,7 +53,7 @@
 
 ## 8. Full verification
 
-- [ ] 8.1 Run `just build-web` to regenerate `internal/browse/web/assets/` and commit the rebuilt bundle.
+- [ ] 8.1 Run `just build-web` to regenerate `internal/webui/web/assets/` and commit the rebuilt bundle.
 - [ ] 8.2 Run `just` (fmt, vet, test) and the frontend test command; confirm all pass.
-- [ ] 8.3 Manually verify end to end: `backlog add "..." --attach file:README.md --attach link:"issue:1"`, `backlog attach add <id> --upload <some local file>`, `backlog show <id> --json` shows all three; `backlog attach rm <id> file:<stored-path>` deletes the stored file; `backlog rm <id>` removes its attachment directory; `backlog validate` is clean; open `backlog browse`, add a link and upload a file from a task's dialog, remove one, confirm the task file on disk matches.
+- [ ] 8.3 Manually verify end to end: `backlog add "..." --attach file:README.md --attach link:"issue:1"`, `backlog attach add <id> --upload <some local file>`, `backlog show <id> --json` shows all three; `backlog attach rm <id> file:<stored-path>` deletes the stored file; `backlog rm <id>` removes its attachment directory; `backlog validate` is clean; open `backlog serve`, add a link and upload a file from a task's dialog, remove one, confirm the task file on disk matches.
 - [ ] 8.4 Run `openspec validate add-attachment-support --strict` and confirm it passes.

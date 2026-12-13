@@ -43,7 +43,7 @@ with the repository.
 ## Commands
 
 Every command that reports tasks accepts `--json` for machine consumption and
-prints a human-readable form otherwise; `browse` is the exception, since it
+prints a human-readable form otherwise; `serve` is the exception, since it
 serves a UI rather than reporting tasks itself — its own `--json` prints the
 URL it is listening on. Diagnostics always go to standard error and failures
 always exit non-zero, so `--json` output can be piped without filtering.
@@ -225,7 +225,7 @@ backlog edit 1 --title "..." --description "..." --tag bug
 
 `--tag` and `--link` are each repeatable and, when given at all, replace the
 entire tag or link list rather than adding to them — the same
-full-replacement semantics `browse` uses. Adding a single link without
+full-replacement semantics the web UI uses. Adding a single link without
 restating every existing one is what `backlog link add` is for. A title
 change renames the file the same way `set` never does, since `set` never
 touches the title.
@@ -351,7 +351,7 @@ frontmatter that does not parse, a declined task with no reason, and a reason
 recorded on a task that is not declined. The last two are prose to write or
 prose to delete, which no tool can decide.
 
-### `backlog browse`
+### `backlog serve`
 
 Starts a local web UI for the backlog: a list and a board view, filters by
 status/priority/tag/assignee and a free-text search, a detail dialog for
@@ -371,10 +371,10 @@ the status field would, and dropping onto the declined column first prompts for
 a reason.
 
 ```
-backlog browse
-backlog browse --port 4173
-backlog browse --no-open
-backlog browse --host 0.0.0.0     # reachable beyond this machine — see below
+backlog serve
+backlog serve --port 4173
+backlog serve --no-open
+backlog serve --host 0.0.0.0     # reachable beyond this machine — see below
 ```
 
 | Option | Meaning |
@@ -390,7 +390,7 @@ no authentication: reaching the server is enough to read, create and edit
 every task, which is fine as long as only this machine can reach it — exactly
 the access a person already has to `.backlog/*.md` directly. Binding to
 anything other than loopback (`--host 0.0.0.0`, say, for a remote dev
-container) makes that write API reachable from the network, so `browse`
+container) makes that write API reachable from the network, so `serve`
 prints a warning to stderr the moment such a host is used.
 
 Everything created or edited through the UI is written by the same
@@ -398,7 +398,7 @@ Everything created or edited through the UI is written by the same
 same validation. The UI records `author: human` on everything it creates,
 since a person filling in a browser form is definitionally a human. There is
 no way to delete a task from the UI — `rm` remains the only way, deliberately:
-`browse`'s first version is for creating and editing, not for a destructive
+The web UI's first version is for creating and editing, not for a destructive
 action with no confirmation-by-typing the way a terminal command has.
 
 The UI is a single embedded page with no network dependency of its own — its
@@ -431,7 +431,7 @@ is simply created the first time a task needs it.
 Backlogs written by earlier versions keep every task directly in
 `.backlog/tasks/`. Those files are still read and written, so nothing
 disappears after an upgrade, but every command prints a warning to stderr —
-and `backlog browse` shows a banner — until they are moved:
+and `backlog serve` shows a banner — until they are moved:
 
 ```
 backlog validate --fix
@@ -511,7 +511,7 @@ a name — with no closed set of permitted values, unlike `status` or
 something the tool can enumerate. It is omitted from the file entirely when
 the task is unassigned, and unlike `reason` it carries no status pairing: a
 task stays assigned through `done` or `declined` as a record of who did the
-work. Change it with `backlog assign` or from `browse`.
+work. Change it with `backlog assign` or from the web UI (`backlog serve`).
 
 The body is the description, and is preserved verbatim by any write that does
 not change it.
@@ -695,13 +695,13 @@ go build ./...
 go test ./...
 ```
 
-Building or installing the binary needs only the Go toolchain — the `browse`
+Building or installing the binary needs only the Go toolchain — the
 web UI ships pre-built and embedded, so `go build` and
 `go install github.com/weldnor/backlog@latest` never touch Node.
 
-Working on the `browse` UI itself does need Node (the version is pinned in
+Working on the web UI itself does need Node (the version is pinned in
 `frontend/.nvmrc`). The React + TypeScript source lives in `frontend/`; the
-compiled bundle is committed under `internal/browse/web/` and embedded with
+compiled bundle is committed under `internal/webui/web/` and embedded with
 `go:embed`. After changing anything in `frontend/`, regenerate the bundle and
 commit the result:
 
@@ -710,5 +710,5 @@ just build-web        # cd frontend && npm ci && npm run build
 ```
 
 CI rebuilds the bundle from source and fails if the committed output under
-`internal/browse/web/` is not in sync, so a stale bundle cannot land on the
+`internal/webui/web/` is not in sync, so a stale bundle cannot land on the
 default branch.

@@ -1,5 +1,5 @@
 // Package taskview defines the JSON shape of a task shared by every consumer
-// that reports one: the CLI's `--json` output and the browse package's HTTP
+// that reports one: the CLI's `--json` output and the webui package's HTTP
 // API. Both live in this one place so that they cannot quietly drift apart —
 // a field added here reaches every consumer at once.
 package taskview

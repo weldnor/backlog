@@ -1,4 +1,4 @@
-// Typed client for `backlog browse`'s HTTP API. The interfaces below mirror
+// Typed client for `backlog serve`'s HTTP API. The interfaces below mirror
 // internal/taskview/taskview.go field-for-field (snake_case JSON keys); if the
 // Go shape changes, this file has to change with it. Error handling matches
 // the old vanilla api() helper: parse the JSON body, and on a non-2xx status
