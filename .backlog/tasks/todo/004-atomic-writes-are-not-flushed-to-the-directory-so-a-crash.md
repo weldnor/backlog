@@ -1,12 +1,11 @@
 ---
 id: 4
 title: 'Atomic writes are not flushed to the directory, so a crash can lose a just-captured task'
-status: todo
 priority: low
 tags: []
 links: []
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T23:06:11Z
   author: agent
   source:

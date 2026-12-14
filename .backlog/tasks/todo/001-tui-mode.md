@@ -1,12 +1,11 @@
 ---
 id: 1
 title: TUI mode
-status: todo
 priority: medium
 tags: []
 links: []
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T23:00:44Z
   author: agent
   source:

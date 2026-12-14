@@ -1,12 +1,11 @@
 ---
 id: 3
 title: 'permute() drops the -- terminator, so a title or query starting with ''-'' is unusable'
-status: todo
 priority: medium
 tags: []
 links: []
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T23:06:03Z
   author: agent
   source:
