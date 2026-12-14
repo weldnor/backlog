@@ -234,7 +234,8 @@ func TestFreshBacklogValidatesCleanAndCorruptionIsCaught(t *testing.T) {
 
 		// One file the parser cannot read at all.
 		write(t, filepath.Join(tasks, "003-unreadable.md"), "---\nid: 3\ntitle: [unclosed\n---\n")
-		// One with a typo in a tool-owned key and a status nobody recognises.
+		// One with a typo in a tool-owned key and, left over from the previous
+		// format, a status field nobody recognises.
 		write(t, filepath.Join(tasks, "004-mangled.md"),
 			"---\nid: 4\ntitle: Mangled\nstatus: blocked\ntags: []\nmetadata:\n  schema: 1\n  creted: 2026-08-30T20:59:51Z\n---\n")
 		// One whose identifier collides with an existing task.
@@ -264,11 +265,11 @@ func TestFreshBacklogValidatesCleanAndCorruptionIsCaught(t *testing.T) {
 		unmarshal(t, got.stdout, &report)
 
 		want := []string{
-			"not valid YAML",             // 003, unreadable
-			"expected one of new",        // 004, unknown status
-			"did you mean created?",      // 004, misspelled tool-owned key
-			"used by more than one task", // 001, duplicate identifier
-			"not a task file",            // scratch.txt
+			"not valid YAML",                    // 003, unreadable
+			"the status field says \"blocked\"", // 004, leftover status field
+			"did you mean created?",             // 004, misspelled tool-owned key
+			"used by more than one task",        // 001, duplicate identifier
+			"not a task file",                   // scratch.txt
 		}
 		for _, w := range want {
 			if !anyMessage(report.Findings, w) {
@@ -393,10 +394,11 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 	}
 	mustBacklog(t, dir, "add", "Cosmetic wording", "--priority", "low")
 
-	// It is on disk as an author-owned field, next to the status.
+	// It is on disk as an author-owned field, right after the title; the
+	// status is the folder the file is in, not a line in it.
 	onDisk := read(t, filepath.Join(dir, ".backlog", "tasks", "new", "002-data-loss-on-retry.md"))
-	if !strings.Contains(onDisk, "\nstatus: new\npriority: high\n") {
-		t.Errorf("the file does not declare the priority after the status:\n%s", onDisk)
+	if !strings.Contains(onDisk, "\ntitle: Data loss on retry\npriority: high\n") || strings.Contains(onDisk, "status:") {
+		t.Errorf("the file does not declare the priority after the title, or declares a status:\n%s", onDisk)
 	}
 
 	// The listing is one sequence, most severe first, identifier breaking ties.
@@ -548,6 +550,39 @@ func TestBacklogWithoutPriorityMigratesWithFix(t *testing.T) {
 // The loop a decline exists to close: a finding is recorded, weighed, declined
 // with its reasoning, and is still found by the search an agent runs before
 // recording the same thing again.
+// The folder is the status, so moving a file between status folders with git
+// is a status change every command agrees with.
+func TestMovingAFileWithGitChangesItsStatus(t *testing.T) {
+	dir := gitProject(t)
+	mustBacklog(t, dir, "init")
+	mustBacklog(t, dir, "add", "Moved by hand")
+	mustBacklog(t, dir, "set", "1", "todo")
+
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("add", ".backlog")
+	git("commit", "-m", "capture")
+	if err := os.MkdirAll(filepath.Join(dir, ".backlog", "tasks", "doing"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git("mv", ".backlog/tasks/todo/001-moved-by-hand.md", ".backlog/tasks/doing/001-moved-by-hand.md")
+
+	var shown taskJSON
+	unmarshal(t, mustBacklog(t, dir, "show", "1", "--json"), &shown)
+	if shown.Status != "doing" {
+		t.Errorf("status = %q, want doing, the folder the file was moved to", shown.Status)
+	}
+	if got := backlog(t, dir, "validate"); got.code != 0 || !strings.Contains(got.stdout, "no problems found") {
+		t.Errorf("validate after a git mv: exit %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+}
+
 func TestDeclineThroughTheLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	mustBacklog(t, dir, "init")
@@ -569,8 +604,8 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 	// reasoning with it.
 	taskFile := filepath.Join(dir, ".backlog", "tasks", "declined", "001-race-in-session-cache.md")
 	onDisk := read(t, taskFile)
-	if !strings.Contains(onDisk, "status: declined") {
-		t.Errorf("the file does not declare the status:\n%s", onDisk)
+	if strings.Contains(onDisk, "status:") {
+		t.Errorf("the file declares a status; the folder is the status:\n%s", onDisk)
 	}
 	if !strings.Contains(onDisk, "reason: the cache has a single writer; the race cannot happen") {
 		t.Errorf("the file does not carry the reason:\n%s", onDisk)
@@ -627,8 +662,8 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 }
 
 // startServe starts `backlog serve` against dir as a real subprocess and
-// returns its base URL, ready to receive requests. It is shut down (SIGINT,
-// the same signal Ctrl+C sends) and reaped when the test ends.
+// returns its base URL, ready to receive requests. It is shut down by an
+// interrupt (SIGINT, or Ctrl+Break on Windows) and reaped when the test ends.
 func startServe(t *testing.T, dir string) string {
 	t.Helper()
 	cmd := exec.Command(binary, "serve", "--port", "0", "--no-open", "--json")
@@ -638,6 +673,7 @@ func startServe(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 	cmd.Stderr = os.Stderr
+	prepareInterrupt(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting backlog serve: %v", err)
 	}
@@ -651,7 +687,9 @@ func startServe(t *testing.T, dir string) string {
 	}
 
 	t.Cleanup(func() {
-		_ = cmd.Process.Signal(os.Interrupt)
+		if err := interrupt(cmd); err != nil {
+			t.Errorf("interrupting backlog serve: %v", err)
+		}
 		done := make(chan error, 1)
 		go func() { done <- cmd.Wait() }()
 		select {

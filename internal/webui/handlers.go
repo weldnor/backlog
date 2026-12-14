@@ -10,9 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/weldnor/backlog/internal/hooks"
+	"github.com/weldnor/backlog/internal/ops"
 	"github.com/weldnor/backlog/internal/store"
 	"github.com/weldnor/backlog/internal/task"
 	"github.com/weldnor/backlog/internal/taskview"
@@ -30,25 +29,10 @@ func hookDiag(opts Options) io.Writer {
 }
 
 // deref reads a patchRequest string pointer, treating "not supplied" the same
-// as "supplied empty" - fine for a hook's BACKLOG_NEW_* variable, which only
-// distinguishes those for fields applyPatch itself validates.
+// as "supplied empty".
 func deref(s *string) string {
 	if s == nil {
 		return ""
-	}
-	return *s
-}
-
-func derefSlice(s *[]string) []string {
-	if s == nil {
-		return nil
-	}
-	return *s
-}
-
-func derefLinks(s *[]linkJSON) []linkJSON {
-	if s == nil {
-		return nil
 	}
 	return *s
 }
@@ -60,29 +44,14 @@ type linkJSON struct {
 	ID   int    `json:"id"`
 }
 
-// toLinks converts request-supplied links to the internal model, rejecting
-// an unknown type or a non-positive id the same way applyPatch rejects an
-// empty ref.
-func toLinks(raw []linkJSON) ([]task.Link, error) {
+// fromJSONLinks converts request-supplied links to the internal model as
+// given; ops validates and normalises them with every other rule.
+func fromJSONLinks(raw []linkJSON) []task.Link {
 	out := make([]task.Link, 0, len(raw))
 	for _, l := range raw {
-		if !task.ValidLinkType(l.Type) {
-			return nil, fmt.Errorf("unknown link type %q, expected one of %s", l.Type, strings.Join(task.LinkTypes, ", "))
-		}
-		if l.ID <= 0 {
-			return nil, fmt.Errorf("link %s:%d is not a task identifier", l.Type, l.ID)
-		}
 		out = append(out, task.Link{Type: l.Type, ID: l.ID})
 	}
-	return task.NormalizeLinks(out), nil
-}
-
-func linkStrings(links []task.Link) string {
-	parts := make([]string, 0, len(links))
-	for _, l := range links {
-		parts = append(parts, fmt.Sprintf("%s:%d", l.Type, l.ID))
-	}
-	return strings.Join(parts, ",")
+	return out
 }
 
 // newMux builds the server's routes: the JSON API under /api and the
@@ -156,8 +125,8 @@ func handleGetTask(st *store.Store) http.HandlerFunc {
 }
 
 // handleDeleteTask removes a task's file exactly as `backlog rm` does, reusing
-// Store.Remove, and reports the removed task's view. An unknown id surfaces as
-// the same 404 handleGetTask returns, since Store.Remove calls Find internally.
+// ops.Remove, and reports the removed task's view. An unknown id surfaces as
+// the same 404 handleGetTask returns.
 func handleDeleteTask(st *store.Store, opts Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := pathID(r)
@@ -165,20 +134,11 @@ func handleDeleteTask(st *store.Store, opts Options) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		t, err := st.Find(id)
+		t, err := ops.Remove(st, hookDiag(opts), id)
 		if err != nil {
-			writeError(w, http.StatusNotFound, err.Error())
+			writeOpsError(w, err)
 			return
 		}
-		if err := hooks.RunPre(hookDiag(opts), st.Root, st.Project, hooks.PreRemove, t, nil); err != nil {
-			writeError(w, http.StatusConflict, err.Error())
-			return
-		}
-		if _, err := st.Remove(id); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		hooks.Run(hookDiag(opts), st.Root, st.Project, hooks.PostRemove, t, nil)
 		writeJSON(w, taskview.View(t))
 	}
 }
@@ -204,47 +164,24 @@ func handleCreateTask(st *store.Store, opts Options) http.HandlerFunc {
 			return
 		}
 
-		title := strings.TrimSpace(req.Title)
-		if title == "" {
-			writeError(w, http.StatusBadRequest, "a title is required")
-			return
-		}
-		priority := req.Priority
-		if priority == "" {
-			priority = task.DefaultPriority
-		}
-		if !task.ValidPriority(priority) {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown priority %q, expected one of %s", priority, strings.Join(task.Priorities, ", ")))
-			return
-		}
-		for _, ref := range req.Refs {
-			if strings.TrimSpace(ref) == "" {
-				writeError(w, http.StatusBadRequest, "a reference may not be empty")
-				return
-			}
-		}
-		links, err := toLinks(req.Links)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-
 		// Everything created through the UI is a human sitting at a browser,
 		// never an agent — see design.md's "Task creation always records
 		// author: human".
-		t := task.New(title, req.Description, req.Tags, req.Files, req.Refs,
-			task.AuthorHuman, priority, store.Provenance(st.Project), time.Now())
-		t.Links = links
-		t.Assignee = strings.TrimSpace(req.Assignee)
-		if err := hooks.RunPre(hookDiag(opts), st.Root, st.Project, hooks.PreAdd, t, nil); err != nil {
-			writeError(w, http.StatusConflict, err.Error())
+		t, err := ops.Add(st, hookDiag(opts), ops.AddRequest{
+			Title:       req.Title,
+			Description: req.Description,
+			Tags:        req.Tags,
+			Files:       req.Files,
+			Refs:        req.Refs,
+			Links:       fromJSONLinks(req.Links),
+			Author:      task.AuthorHuman,
+			Priority:    req.Priority,
+			Assignee:    req.Assignee,
+		})
+		if err != nil {
+			writeOpsError(w, err)
 			return
 		}
-		if err := st.Create(t); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		hooks.Run(hookDiag(opts), st.Root, st.Project, hooks.PostAdd, t, nil)
 		writeJSONStatus(w, http.StatusCreated, taskview.View(t))
 	}
 }
@@ -271,209 +208,71 @@ func handlePatchTask(st *store.Store, opts Options) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		t, err := st.Find(id)
-		if err != nil {
-			writeError(w, http.StatusNotFound, err.Error())
-			return
-		}
 
 		var req patchRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeError(w, http.StatusBadRequest, "request body must be JSON: "+err.Error())
 			return
 		}
+		// A status or priority sent as an empty string is not "unchanged",
+		// it is an unknown value, as it always has been.
+		if req.Status != nil && *req.Status == "" {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown status %q, expected one of %s", "", strings.Join(task.Statuses, ", ")))
+			return
+		}
+		if req.Priority != nil && *req.Priority == "" {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown priority %q, expected one of %s", "", strings.Join(task.Priorities, ", ")))
+			return
+		}
 
-		// A task cannot finish ahead of what it is blocked-by: that link says
-		// another task's work must land first, and the only way around it is
-		// to edit the link, not to race it to done. Checked against the
-		// links the request would leave in place, so a request that clears
-		// the blocking link in the same PATCH is not refused for it.
-		if req.Status != nil && *req.Status == task.StatusDone {
-			links := t.Links
+		// A PATCH can carry workflow fields (status, priority, reason, refs),
+		// content fields (title, description, tags, links) and the assignee
+		// in one request; ops applies them in one write and fires whichever
+		// of the CLI's hooks match - the same events `set`, `edit` and
+		// `assign` fire, just possibly several at once here.
+		var change ops.Change
+		if req.Status != nil || req.Priority != nil || req.Reason != nil || req.Refs != nil {
+			change.Set = &ops.SetChange{
+				Status:      deref(req.Status),
+				Priority:    deref(req.Priority),
+				Reason:      req.Reason,
+				ReplaceRefs: req.Refs,
+			}
+		}
+		if req.Title != nil || req.Description != nil || req.Tags != nil || req.Links != nil {
+			change.Edit = &ops.EditChange{Title: req.Title, Description: req.Description, Tags: req.Tags}
 			if req.Links != nil {
-				parsed, err := toLinks(derefLinks(req.Links))
-				if err != nil {
-					writeError(w, http.StatusBadRequest, err.Error())
-					return
-				}
-				links = parsed
+				links := fromJSONLinks(*req.Links)
+				change.Edit.Links = &links
 			}
-			all, err := st.Tasks()
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-			if blockers := task.Blockers(&task.Task{ID: t.ID, Links: links}, all); len(blockers) > 0 {
-				writeError(w, http.StatusConflict, fmt.Sprintf("task %d cannot be marked done: %s; finish, decline, or unlink it first",
-					t.ID, task.DescribeBlockers(blockers)))
-				return
-			}
+		}
+		if req.Assignee != nil {
+			change.Assign = &ops.AssignChange{Assignee: *req.Assignee}
 		}
 
-		prevStatus, prevPriority, prevAssignee := t.Status, t.Priority, t.Assignee
-		// Pre-hooks run against t as it stands now, before applyPatch touches
-		// it, mirroring the same split the CLI's `set` and `edit` make.
-		if req.Status != nil || req.Priority != nil || req.Reason != nil || req.Refs != nil {
-			if err := hooks.RunPre(hookDiag(opts), st.Root, st.Project, hooks.PreSet, t, map[string]string{
-				"BACKLOG_NEW_STATUS":   deref(req.Status),
-				"BACKLOG_NEW_PRIORITY": deref(req.Priority),
-				"BACKLOG_NEW_REASON":   deref(req.Reason),
-				"BACKLOG_NEW_REFS":     strings.Join(derefSlice(req.Refs), ","),
-			}); err != nil {
-				writeError(w, http.StatusConflict, err.Error())
-				return
-			}
-		}
-		if req.Title != nil || req.Description != nil || req.Tags != nil || req.Links != nil {
-			newLinks, err := toLinks(derefLinks(req.Links))
-			if err != nil {
-				writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			if err := hooks.RunPre(hookDiag(opts), st.Root, st.Project, hooks.PreEdit, t, map[string]string{
-				"BACKLOG_NEW_TITLE":       deref(req.Title),
-				"BACKLOG_NEW_DESCRIPTION": deref(req.Description),
-				"BACKLOG_NEW_TAGS":        strings.Join(derefSlice(req.Tags), ","),
-				"BACKLOG_NEW_LINKS":       linkStrings(newLinks),
-			}); err != nil {
-				writeError(w, http.StatusConflict, err.Error())
-				return
-			}
-		}
-		if req.Assignee != nil {
-			if err := hooks.RunPre(hookDiag(opts), st.Root, st.Project, hooks.PreAssign, t, map[string]string{
-				"BACKLOG_NEW_ASSIGNEE": strings.TrimSpace(*req.Assignee),
-			}); err != nil {
-				writeError(w, http.StatusConflict, err.Error())
-				return
-			}
-		}
-		if err := applyPatch(t, req); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		t, err := ops.Update(st, hookDiag(opts), id, change)
+		if err != nil {
+			writeOpsError(w, err)
 			return
-		}
-		if err := st.Save(t); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		// A PATCH can carry both workflow fields (status, priority, reason,
-		// refs) and content fields (title, description, tags) in one
-		// request, so it fires whichever of the CLI's two hooks match what
-		// actually changed - the same events `set` and `edit` fire, just
-		// possibly both at once here.
-		if req.Status != nil || req.Priority != nil || req.Reason != nil || req.Refs != nil {
-			hooks.Run(hookDiag(opts), st.Root, st.Project, hooks.PostSet, t, map[string]string{
-				"BACKLOG_PREVIOUS_STATUS":   prevStatus,
-				"BACKLOG_PREVIOUS_PRIORITY": prevPriority,
-			})
-		}
-		if req.Title != nil || req.Description != nil || req.Tags != nil || req.Links != nil {
-			hooks.Run(hookDiag(opts), st.Root, st.Project, hooks.PostEdit, t, nil)
-		}
-		if req.Assignee != nil {
-			hooks.Run(hookDiag(opts), st.Root, st.Project, hooks.PostAssign, t, map[string]string{
-				"BACKLOG_PREVIOUS_ASSIGNEE": prevAssignee,
-			})
 		}
 		writeJSON(w, taskview.View(t))
 	}
 }
 
-// applyPatch validates req against t's would-be resulting state and, only if
-// every check passes, applies it to t in place. Validation mirrors `add` and
-// `set`: title must not be empty, status and priority must each be one of
-// their permitted values, and a reason must be present exactly when the
-// resulting status is declined. t is never partially mutated on the path
-// that returns an error where it matters: nothing is persisted unless this
-// returns nil.
-func applyPatch(t *task.Task, req patchRequest) error {
-	if req.Title != nil {
-		title := strings.TrimSpace(*req.Title)
-		if title == "" {
-			return errors.New("title must not be empty")
-		}
+// writeOpsError maps an error from internal/ops to the status the API has
+// always answered it with.
+func writeOpsError(w http.ResponseWriter, err error) {
+	var inv *ops.InvalidError
+	switch {
+	case errors.Is(err, ops.ErrNoSuchTask):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.As(err, &inv):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ops.ErrBlockedDone), errors.Is(err, ops.ErrHookRefused):
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, err.Error())
 	}
-	if req.Status != nil && !task.ValidStatus(*req.Status) {
-		return fmt.Errorf("unknown status %q, expected one of %s", *req.Status, strings.Join(task.Statuses, ", "))
-	}
-	if req.Priority != nil && !task.ValidPriority(*req.Priority) {
-		return fmt.Errorf("unknown priority %q, expected one of %s", *req.Priority, strings.Join(task.Priorities, ", "))
-	}
-	if req.Refs != nil {
-		for _, ref := range *req.Refs {
-			if strings.TrimSpace(ref) == "" {
-				return errors.New("a reference may not be empty")
-			}
-		}
-	}
-	var newLinks []task.Link
-	if req.Links != nil {
-		links, err := toLinks(*req.Links)
-		if err != nil {
-			return err
-		}
-		for _, l := range links {
-			if l.ID == t.ID {
-				return fmt.Errorf("task %d cannot link to itself", t.ID)
-			}
-		}
-		newLinks = links
-	}
-
-	finalStatus := t.Status
-	if req.Status != nil {
-		finalStatus = *req.Status
-	}
-	// A reason on a task that will not be declined describes a state the
-	// task is not in; reject it rather than write a reason that silently
-	// stops meaning anything, matching `set`. An empty reason is not
-	// rejected here: it is how the edit form clears one on the way out of
-	// declined, below.
-	if req.Reason != nil && strings.TrimSpace(*req.Reason) != "" && finalStatus != task.StatusDeclined {
-		return fmt.Errorf("reason applies only to a %s task", task.StatusDeclined)
-	}
-
-	if req.Title != nil {
-		t.Title = strings.TrimSpace(*req.Title)
-	}
-	if req.Status != nil {
-		// Leaving declined drops the reason: it describes a state the task
-		// is no longer in, and git keeps what it said.
-		if t.Status == task.StatusDeclined && finalStatus != task.StatusDeclined {
-			t.Reason = ""
-		}
-		t.Status = finalStatus
-	}
-	if req.Reason != nil {
-		t.Reason = *req.Reason
-	}
-	// A decline nobody can audit is the state the status exists to
-	// eliminate, so the reason is required rather than merely encouraged.
-	if finalStatus == task.StatusDeclined && strings.TrimSpace(t.Reason) == "" {
-		return errors.New("declining a task requires a reason, so that the decision can be read later")
-	}
-
-	if req.Priority != nil {
-		t.Priority = *req.Priority
-	}
-	if req.Description != nil {
-		t.SetBody(*req.Description)
-	}
-	if req.Tags != nil {
-		t.Tags = task.NormalizeTags(*req.Tags)
-	}
-	if req.Assignee != nil {
-		t.Assignee = strings.TrimSpace(*req.Assignee)
-	}
-	if req.Refs != nil {
-		refs := make([]string, 0, len(*req.Refs))
-		refs = append(refs, (*req.Refs)...)
-		t.Meta.Refs = refs
-	}
-	if req.Links != nil {
-		t.Links = newLinks
-	}
-	return nil
 }
 
 // selectTasks reads a backlog and returns the tasks matching q's status, tag

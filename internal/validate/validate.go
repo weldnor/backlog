@@ -199,12 +199,14 @@ func checkFiles(c *collector, st *store.Store) error {
 	return nil
 }
 
-// checkPlacement flags a task file that is not in the folder for its status:
-// either it still lies directly in .backlog/tasks/, the old flat layout, or
-// it sits in another status's folder, typically because the status was
-// edited by hand. Both are warnings - the task is still read - and both are
-// repairable, since the status names exactly one folder. A status outside the
-// permitted set names no folder and is reported on its own by the parser.
+// checkPlacement reports where a task's status comes from when that is not
+// simply its folder. A file still lying directly in .backlog/tasks/, the old
+// flat layout, has no folder; it is repairable when its status field names
+// one. A file in a status folder can only be in the right place, since the
+// folder is its status, but it may still carry the status field of the
+// previous format: that is repairable too, and when the field disagrees with
+// the folder the finding names both, so the disagreement is seen before
+// --fix settles it in the folder's favour.
 func checkPlacement(c *collector, e store.Entry, rel string) {
 	t := e.Task
 	if e.Legacy() {
@@ -216,10 +218,22 @@ func checkPlacement(c *collector, e store.Entry, rel string) {
 			"old file layout: task files now live in a folder per status; expected %s/%s/", store.TasksDir, where)
 		return
 	}
-	if task.ValidStatus(t.Status) && e.Folder != t.Status {
+	if !t.HasStatusField {
+		return
+	}
+	folder := fmt.Sprintf("%s/%s/", store.TasksDir, e.Folder)
+	switch {
+	case t.StatusFieldValue == e.Folder:
 		c.add(task.SeverityWarning, rel, true,
-			"the task's status is %s but its file is in %s/%s/; expected %s/%s/",
-			t.Status, store.TasksDir, e.Folder, store.TasksDir, t.Status)
+			"the status field is no longer used: the folder %s is the task's status", folder)
+	case t.StatusFieldValue == "":
+		c.add(task.SeverityWarning, rel, true,
+			"the status field is no longer used and is not a string; the file is in %s, so the task's status is %s",
+			folder, e.Folder)
+	default:
+		c.add(task.SeverityWarning, rel, true,
+			"the status field says %q but the file is in %s, so the task's status is %s; the folder is what counts",
+			t.StatusFieldValue, folder, e.Folder)
 	}
 }
 

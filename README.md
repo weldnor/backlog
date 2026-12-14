@@ -43,9 +43,9 @@ with the repository.
 ## Commands
 
 Every command that reports tasks accepts `--json` for machine consumption and
-prints a human-readable form otherwise; `serve` is the exception, since it
-serves a UI rather than reporting tasks itself — its own `--json` prints the
-URL it is listening on. Diagnostics always go to standard error and failures
+prints a human-readable form otherwise; `serve` and `tui` are the
+exceptions, since they are interfaces rather than reports — `serve`'s own
+`--json` prints the URL it is listening on, and `tui` has none. Diagnostics always go to standard error and failures
 always exit non-zero, so `--json` output can be piped without filtering.
 
 ### `backlog init`
@@ -339,9 +339,10 @@ operated on reliably; warnings mean it is readable but violates a convention. Th
 errors, so it can gate a commit hook.
 
 `--fix` repairs only what has a single unambiguous correction: renaming a file
-whose slug drifted from its title, moving a file into the folder for its
-status (including every file left in the old flat layout — see below),
-adding a missing format version, writing
+whose slug drifted from its title, removing the `status` field a file from
+before schema 2 still carries (the file stays in its folder, which is its
+status — see below), moving every file left in the old flat layout into the
+folder its `status` field names, adding a missing format version, writing
 `priority: medium` into a file that declares no priority, normalising timestamp
 formatting and de-duplicating tags. A priority outside the permitted set is
 something someone typed deliberately, so it is reported and left as it is.
@@ -405,6 +406,95 @@ The UI is a single embedded page with no network dependency of its own — its
 one font is vendored into the binary — so it works with `backlog` installed
 on a machine with no internet access, the same as every other command.
 
+### `backlog tui`
+
+A full-screen, keyboard-first terminal UI onto the same backlog: the
+`serve` web UI's list and board without leaving the terminal. It is for the
+human loop of skimming what has accumulated, opening a task, deciding on it
+and moving to the next one; agents keep using the other commands.
+
+```
+backlog tui                          # the list view
+backlog tui 7                        # open with task 7's detail shown
+backlog tui --view board --filter "!high"
+backlog tui --ascii --no-mouse
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--view` | `list` (default) or `board` |
+| `--filter` | a filter to start with, in the syntax of `/` below |
+| `--ascii` | draw statuses and priorities with ASCII characters only, for terminals that cannot render the default symbols |
+| `--no-mouse` | leave the mouse to the terminal, so its own text selection works |
+
+Standard input and output must both be a terminal; otherwise, or when the
+given task does not exist, the command exits non-zero without taking over the
+screen. `q` restores the terminal and exits zero.
+
+**Layout.** At 140 columns or more the screen shows a status sidebar with
+counts, the task list grouped by status in `backlog list` order, and a preview
+of the selected task; from 100 to 139 columns the list and preview, with `\`
+toggling the sidebar; below 100 the list alone, with `Enter` opening a task
+full-screen. Below 80×24 it shows only a notice. `Tab` switches to the board,
+one column per status; below 120 columns the `done` and `declined` columns
+fold to their headings, and `z` folds or unfolds them at any width. Under
+`NO_COLOR` no colour is used and every status and priority keeps a glyph of
+its own.
+
+**Keys.** `?` lists every key; the main ones are:
+
+| Key | Does |
+| --- | --- |
+| `j`/`k`, `g`/`G`, `Enter`, `Tab` | move, jump to the ends, open, switch list and board |
+| `h`/`l`, `H`/`L` | on the board: change column, move the card to the previous or next column |
+| `a` | capture a task: one line with `!high #tag @who >todo` tokens, listing possible duplicates as you type |
+| `s`, `p` | status picker (`1`–`5`), priority picker (`h`/`m`/`l`) |
+| `e` | edit the task file in `$VISUAL` or `$EDITOR` (`notepad` on Windows, `vi` elsewhere when neither is set) |
+| `r`, `t`, `@`, `+`, `D` | rename, replace tags, assign, add or remove a link, delete |
+| `/`, `n`/`N` | filter, next and previous match |
+| `v` + digit | recall a saved view |
+| `y`/`Y`, `o` | copy the id or the file path, open the task's first file |
+
+The filter combines `>status` (or `>open` for `new`, `todo` and `doing`),
+`#tag` (all must match), `!priority` (any may match) and `@name`, with every
+other word matched against title, description and tags as `backlog search`
+does. `ctrl+s` in the filter saves it as a view. Saved views belong to you,
+not to the project: they are kept in `backlog/views.yaml` under the user
+configuration directory (`%AppData%` on Windows, `~/Library/Application
+Support` on macOS, `$XDG_CONFIG_HOME` or `~/.config` elsewhere) and never
+inside the repository.
+
+**Mouse.** A click selects a task, a status in the sidebar or an option in a
+picker; a double-click opens a task; the wheel scrolls the list, a board
+column, the detail or the help. On the board a card can be dragged to another
+column: the drop is the same change as choosing that status in the picker, so
+dropping on `declined` asks for a reason and dropping a blocked task on `done`
+is refused with its blockers named. Releasing outside every column, or `Esc`
+during the drag, changes nothing. Every mouse action has a key as well.
+
+**Same rules, no undo.** Every change goes through the same validation, file
+moves and hooks as the matching command — `set`, `add`, `edit`, `assign`,
+`link`, `rm` — and re-reads the task just before writing, so an edit made
+elsewhere since the TUI loaded it is kept. Hook output is shown in the TUI
+rather than written over the screen. Tasks created or changed by other
+commands, agents or `serve` appear within two seconds. There is no undo: a
+change is reversed by making the opposite one.
+
+### `backlog version`
+
+```
+backlog version            # backlog 0.6.0 (b1f63b14c5ec, 2026-12-13T20:16:37Z)
+backlog version --short    # 0.6.0
+backlog version --json
+```
+
+Prints the release version and, when the binary was built inside a git
+checkout, the commit it was built from, that commit's time, and `modified` if
+the working tree had uncommitted changes. The commit comes from what `go build`
+records in every binary on its own; a binary installed with
+`go install github.com/weldnor/backlog@latest` carries no checkout and reports
+the version alone. `backlog --version` and `-v` are the same command.
+
 ## The task file format
 
 One markdown file per task, so that each operation touches exactly one file and
@@ -413,23 +503,48 @@ two agents on parallel branches do not conflict on the same lines.
 ```
 .backlog/
   tasks/
-    new/       # one folder per status; a task's file lives in the folder
-    todo/      # for the status its frontmatter declares, and moves when
-    doing/     # the status changes
+    new/       # one folder per status; the folder a task's file lies in
+    todo/      # is the task's status, and the file moves when the status
+    doing/     # changes
     done/
     declined/
   hooks/       # scripts run around add/set/edit/rm — see Hooks below
 ```
 
-The frontmatter `status` is the source of truth; the folder mirrors it, so a
-status edited by hand is reported by `validate` and put right by
-`validate --fix`. A status folder that git did not carry because it was empty
-is simply created the first time a task needs it.
+The folder is the only record of a task's status: the file itself does not
+say. Moving a file to another status folder by hand — with `git mv` or a file
+manager — is a status change like `backlog set`, and every command agrees with
+it (only the decline rules below still apply: a file moved into `declined/`
+needs a `reason`, and one moved out of it must lose its reason). `backlog show`
+and every `--json` output report the status. A status folder that git did not
+carry because it was empty is simply created the first time a task needs it.
+
+### Upgrading from schema 1
+
+Before schema 2 every task file also carried a `status:` line, which was the
+source of truth while the folder mirrored it. A file in a status folder that
+still has that line is read normally, with its status taken from the folder
+whatever the line says; `validate` reports the line as a repairable warning,
+naming both values when they disagree, and any write to the task drops it.
+To migrate a backlog in one go:
+
+```
+backlog validate             # read any "the status field says ..." warnings first
+backlog validate --fix
+git add -A .backlog && git commit -m "Drop the status field from backlog tasks"
+```
+
+When the line and the folder disagree, `--fix` keeps the folder and drops the
+line. If the line was the edit someone meant, move the file into the right
+folder (or run `backlog set`) before `--fix`. Binaries older than schema 2
+report files without a `status:` line as invalid, so everyone on a project
+upgrades together.
 
 ### Upgrading from the flat layout
 
 Backlogs written by earlier versions keep every task directly in
-`.backlog/tasks/`. Those files are still read and written, so nothing
+`.backlog/tasks/`. Those files have no folder, so their `status:` line is
+still what their status is read from. They are still read and written, so nothing
 disappears after an upgrade, but every command prints a warning to stderr —
 and `backlog serve` shows a banner — until they are moved:
 
@@ -441,7 +556,7 @@ git add -A .backlog && git commit -m "Move backlog tasks into status folders"
 The warning never changes the exit status or what goes to stdout, so `--json`
 pipelines keep working in the meantime. A single old-layout task that is
 saved for any other reason (a `set`, an edit in the UI) moves into its folder
-on its own.
+on its own, and loses its `status:` line on the way.
 
 Files are named `<id>-<slug>.md`, where the identifier is the lowest unused
 positive integer, zero-padded to three digits, and the slug is a kebab-case
@@ -451,7 +566,6 @@ reduction of the title with non-ASCII letters kept as they are.
 ---
 id: 1
 title: Session cache is not safe for concurrent readers
-status: new
 priority: medium
 tags:
   - bug
@@ -460,7 +574,7 @@ links:
   - type: blocked-by
     id: 2
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T20:59:51Z
   author: agent
   source:
@@ -477,7 +591,7 @@ Two goroutines write the map without a lock.
 The frontmatter is split by one question: **would a person edit this field on
 purpose?**
 
-- **Top level — author-owned.** `id`, `title`, `status`, `priority`, `reason`,
+- **Top level — author-owned.** `id`, `title`, `priority`, `reason`,
   `assignee`, `tags`, `links`. Safe to edit by hand. A field the CLI does not
   recognise is preserved on write and reported only as a warning, leaving
   room to experiment.
@@ -491,15 +605,14 @@ field existed keeps working — and `validate` reports it as a repairable warnin
 until `validate --fix`, or any other write to that file, adds the line. A value
 outside the three is kept as written and reported as an error.
 
-`status` is one of `new`, `todo`, `doing`, `done` or `declined`. `new` is where
-every task lands at capture, before anyone has decided whether it is worth
-doing at all; `backlog add` always writes it, regardless of who or what ran
-the command. `done` and `declined` are terminal — the task is finished, either
-acted on or deliberately not. Status is the only record of where a task
-stands; its file never moves.
+The status — the folder — is one of `new`, `todo`, `doing`, `done` or
+`declined`. `new` is where every task lands at capture, before anyone has
+decided whether it is worth doing at all; `backlog add` always puts it there,
+regardless of who or what ran the command. `done` and `declined` are terminal
+— the task is finished, either acted on or deliberately not.
 
 `reason` is the prose explaining a decline, and is present **exactly when** the
-status is `declined`: a declined task without one is an error, and so is a
+file lies in `declined/`: a declined task without one is an error, and so is a
 reason on a task in any other status. Neither is repairable — one needs prose
 written and the other needs prose deleted, and both are judgements. Reopening a
 declined task removes the field, because it describes a state the task is no
@@ -712,3 +825,10 @@ just build-web        # cd frontend && npm ci && npm run build
 CI rebuilds the bundle from source and fails if the committed output under
 `internal/webui/web/` is not in sync, so a stale bundle cannot land on the
 default branch.
+
+The release version lives in `internal/cli/versioncmd.go` (`Version`) and is
+compiled into the binary. Bump it in the same change as anything a user can
+notice — a new command or flag, changed output, a change to the task format
+or the skills: minor for features, patch for fixes. It also stamps the
+installed agent skills, so after a bump run `go run . init` to refresh this
+repository's own copies under `.claude/skills/` and commit them.

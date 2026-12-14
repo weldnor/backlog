@@ -77,6 +77,17 @@ func (t *Task) metadataPresent() bool {
 		t.Meta.Refs != nil
 }
 
+// MarkWritten brings the in-memory task in line with what Bytes wrote: the
+// current format version, and no status field. The store calls it after a
+// successful write.
+func (t *Task) MarkWritten() {
+	if t.Meta.Schema != 0 {
+		t.Meta.Schema = SchemaVersion
+	}
+	t.HasStatusField = false
+	t.StatusFieldValue = ""
+}
+
 // FileName returns the canonical file name for this task.
 func (t *Task) FileName() string { return FileName(t.ID, t.Title) }
 
@@ -102,8 +113,6 @@ func (t *Task) Bytes() []byte {
 			fmt.Fprintf(&b, "id: %d\n", t.ID)
 		case "title":
 			fmt.Fprintf(&b, "title: %s\n", scalar(t.Title))
-		case "status":
-			fmt.Fprintf(&b, "status: %s\n", scalar(t.Status))
 		case "priority":
 			fmt.Fprintf(&b, "priority: %s\n", scalar(t.Priority))
 		case "reason":
@@ -146,6 +155,11 @@ func (t *Task) Bytes() []byte {
 	if t.front != nil {
 		for i := 0; i+1 < len(t.front.Content); i += 2 {
 			key := t.front.Content[i].Value
+			if key == StatusField {
+				// The folder is the status; a field left by the previous
+				// format is dropped rather than preserved.
+				continue
+			}
 			if known(key, TopLevelKeys) {
 				emitMissingBefore(key)
 				emit(key)
@@ -174,7 +188,9 @@ func (t *Task) writeMetadata(b *bytes.Buffer) {
 	}
 	b.WriteString("metadata:\n")
 	if t.Meta.Schema != 0 {
-		fmt.Fprintf(b, "  schema: %d\n", t.Meta.Schema)
+		// Whatever version the file was read as, what is written now has no
+		// status field, which is the current format.
+		fmt.Fprintf(b, "  schema: %d\n", SchemaVersion)
 	}
 	if t.Meta.Created != "" {
 		fmt.Fprintf(b, "  created: %s\n", scalar(t.Meta.Created))

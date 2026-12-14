@@ -37,13 +37,3 @@ func parseLinks(raw []string) ([]task.Link, error) {
 	}
 	return out, nil
 }
-
-// linkStrings renders links back to "type:id" form, for a hook's
-// BACKLOG_NEW_LINKS environment variable.
-func linkStrings(links []task.Link) []string {
-	out := make([]string, 0, len(links))
-	for _, l := range links {
-		out = append(out, l.Type+":"+strconv.Itoa(l.ID))
-	}
-	return out
-}

@@ -20,7 +20,7 @@ priority: high
 tags:
   - bug
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T20:59:51Z
   author: agent
   refs: []
@@ -37,18 +37,27 @@ func newBacklog(t *testing.T) *store.Store {
 	return st
 }
 
-var statusLine = regexp.MustCompile(`(?m)^status: (\S+)$`)
+var statusLine = regexp.MustCompile(`(?m)^status: (\S+)\n`)
 
-// writeTask writes a task file into the folder its content's status names,
-// the way the CLI lays it out. A file whose status is missing or not one of
-// the permitted values goes into the todo folder, so that the only finding
-// it produces is the one the test is about.
+// writeTask writes a task file the way the CLI lays it out: into the folder
+// its content's status line names, with that line removed, since the folder
+// is the status. A file whose status is missing or not one of the permitted
+// values goes into the todo folder with its content as given, so that the
+// only finding it produces is the one the test is about.
 func writeTask(t *testing.T, st *store.Store, name, content string) string {
 	t.Helper()
 	folder := task.StatusTodo
 	if m := statusLine.FindStringSubmatch(content); m != nil && task.ValidStatus(m[1]) {
 		folder = m[1]
+		content = statusLine.ReplaceAllString(content, "")
 	}
+	return writeTaskIn(t, st.StatusPath(folder), name, content)
+}
+
+// writeTaskAsIs writes content unchanged into the given status folder, status
+// line and all, the way a file written by the previous format looks.
+func writeTaskAsIs(t *testing.T, st *store.Store, folder, name, content string) string {
+	t.Helper()
 	return writeTaskIn(t, st.StatusPath(folder), name, content)
 }
 
@@ -215,13 +224,6 @@ func TestPerFileChecks(t *testing.T) {
 			message:  "title is missing",
 		},
 		{
-			name:     "status outside the permitted set",
-			file:     "001-x.md",
-			content:  "---\nid: 1\ntitle: x\nstatus: blocked\ntags: []\n---\n",
-			severity: "error",
-			message:  "expected one of new, todo, doing, done",
-		},
-		{
 			name:     "tags is not a list",
 			file:     "001-x.md",
 			content:  "---\nid: 1\ntitle: x\nstatus: todo\ntags: bug\n---\n",
@@ -325,14 +327,56 @@ func TestCrossFileChecks(t *testing.T) {
 		}
 	})
 
-	t.Run("a task in another status's folder", func(t *testing.T) {
+	t.Run("a leftover status field that disagrees with the folder", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTaskIn(t, st.StatusPath(task.StatusTodo), "001-a-clean-task.md",
+		writeTaskAsIs(t, st, task.StatusTodo, "001-a-clean-task.md",
 			strings.Replace(clean, "status: todo", "status: done", 1))
 		report := run(t, st, Options{})
-		f := mustFind(t, report, "expected tasks/done/")
+		f := mustFind(t, report, `the status field says "done" but the file is in tasks/todo/, so the task's status is todo`)
 		if f.Severity != "warning" || !f.Repairable {
 			t.Errorf("finding = %+v, want a repairable warning", f)
+		}
+		if report.Errors != 0 || report.Warnings != 1 {
+			t.Errorf("want exactly the one warning, got %v", messages(report))
+		}
+	})
+
+	t.Run("a leftover status field that agrees with the folder", func(t *testing.T) {
+		st := newBacklog(t)
+		writeTaskAsIs(t, st, task.StatusTodo, "001-a-clean-task.md", clean)
+		report := run(t, st, Options{})
+		f := mustFind(t, report, "the status field is no longer used: the folder tasks/todo/ is the task's status")
+		if f.Severity != "warning" || !f.Repairable || !report.OK() {
+			t.Errorf("finding = %+v, OK = %v; want a repairable warning that does not fail the run", f, report.OK())
+		}
+	})
+
+	t.Run("a file moved between folders by hand is not misplaced", func(t *testing.T) {
+		st := newBacklog(t)
+		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: doing", 1))
+		report := run(t, st, Options{})
+		if len(report.Findings) != 0 {
+			t.Errorf("a task in a status folder without a status field produced %v", messages(report))
+		}
+	})
+
+	t.Run("an old-layout file with no usable status", func(t *testing.T) {
+		for name, content := range map[string]string{
+			"missing": strings.Replace(clean, "status: todo\n", "", 1),
+			"invalid": strings.Replace(clean, "status: todo", "status: blocked", 1),
+		} {
+			t.Run(name, func(t *testing.T) {
+				st := newBacklog(t)
+				writeLegacyTask(t, st, "001-a-clean-task.md", content)
+				report := run(t, st, Options{})
+				if report.Errors == 0 {
+					t.Errorf("no error for an old-layout file without a usable status: %v", messages(report))
+				}
+				f := mustFind(t, report, "old file layout")
+				if f.Repairable {
+					t.Errorf("the old-layout finding is repairable though no folder can be chosen: %+v", f)
+				}
+			})
 		}
 	})
 
@@ -483,20 +527,37 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 		}
 	})
 
-	t.Run("moves a task into the folder for its status", func(t *testing.T) {
+	t.Run("removes a leftover status field that agrees with the folder", func(t *testing.T) {
 		st := newBacklog(t)
-		old := writeTaskIn(t, st.StatusPath(task.StatusTodo), "001-a-clean-task.md",
+		path := writeTaskAsIs(t, st, task.StatusTodo, "001-a-clean-task.md", strings.Replace(clean, "schema: 2", "schema: 1", 1))
+
+		report := run(t, st, Options{Fix: true})
+		got := readFile(t, path)
+		if strings.Contains(got, "status:") || !strings.Contains(got, "  schema: 2\n") {
+			t.Errorf("the field was not removed or the format not stamped:\n%s", got)
+		}
+		if !strings.Contains(strings.Join(report.Repairs, " "), "removed the status field; the folder is the status") {
+			t.Errorf("the removal was not reported: %v", report.Repairs)
+		}
+		if report.Warnings != 0 {
+			t.Errorf("the finding survived the repair: %v", messages(report))
+		}
+	})
+
+	t.Run("the folder wins over a disagreeing status field", func(t *testing.T) {
+		st := newBacklog(t)
+		path := writeTaskAsIs(t, st, task.StatusTodo, "001-a-clean-task.md",
 			strings.Replace(clean, "status: todo", "status: done", 1))
 
 		report := run(t, st, Options{Fix: true})
-		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusDone), "001-a-clean-task.md")); err != nil {
-			t.Fatalf("the done task was not moved into tasks/done/: %v", err)
+		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusDone), "001-a-clean-task.md")); !os.IsNotExist(err) {
+			t.Error("the file was moved to the folder the field named")
 		}
-		if _, err := os.Stat(old); !os.IsNotExist(err) {
-			t.Error("the misplaced file was left behind")
+		if got := readFile(t, path); strings.Contains(got, "status:") {
+			t.Errorf("the field was not removed:\n%s", got)
 		}
-		if !strings.Contains(strings.Join(report.Repairs, " "), "moved to .backlog/tasks/done/") {
-			t.Errorf("the move was not reported: %v", report.Repairs)
+		if !strings.Contains(strings.Join(report.Repairs, " "), `removed the status field, which said "done"; the folder's status todo is kept`) {
+			t.Errorf("the dropped value was not reported: %v", report.Repairs)
 		}
 		if report.Warnings != 0 {
 			t.Errorf("the finding survived the repair: %v", messages(report))
@@ -532,7 +593,7 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 		path := writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "  schema: 1\n", "", 1))
 
 		run(t, st, Options{Fix: true})
-		if got := readFile(t, path); !strings.Contains(got, "schema: 1") {
+		if got := readFile(t, path); !strings.Contains(got, "schema: 2") {
 			t.Errorf("the format version was not added:\n%s", got)
 		}
 	})
@@ -593,14 +654,14 @@ func TestFixLeavesAmbiguousFindingsAlone(t *testing.T) {
 		}
 	})
 
-	t.Run("an invalid status blocks repair of the same file", func(t *testing.T) {
+	t.Run("an old-layout file with an invalid status is left alone", func(t *testing.T) {
 		st := newBacklog(t)
-		path := writeTask(t, st, "001-old-name.md", strings.Replace(clean, "status: todo", "status: blocked", 1))
+		path := writeLegacyTask(t, st, "001-old-name.md", strings.Replace(clean, "status: todo", "status: blocked", 1))
 		before := readFile(t, path)
 
 		run(t, st, Options{Fix: true})
 		if readFile(t, path) != before {
-			t.Error("a file with an unrecognised status was rewritten")
+			t.Error("an old-layout file with an unrecognised status was rewritten or moved")
 		}
 	})
 }
@@ -707,7 +768,7 @@ func TestFixAddsAMissingPriority(t *testing.T) {
 	if !strings.Contains(got, "priority: medium") {
 		t.Errorf("the default priority was not written:\n%s", got)
 	}
-	if !strings.Contains(got, "status: todo\npriority: medium") {
+	if !strings.Contains(got, "title: A clean task\npriority: medium") {
 		t.Errorf("the priority was not written in its canonical place:\n%s", got)
 	}
 	if len(report.Repairs) == 0 {
@@ -724,11 +785,12 @@ func TestFixLeavesAnUnrecognisedPriorityAlone(t *testing.T) {
 	st := newBacklog(t)
 	content := strings.Replace(clean, "priority: high", "priority: urgent", 1)
 	path := writeTask(t, st, "001-a-clean-task.md", content)
+	before := readFile(t, path)
 
 	report := run(t, st, Options{Fix: true})
 	got := readFile(t, path)
-	if got != content {
-		t.Errorf("a value someone typed was rewritten:\n--- got ---\n%s\n--- want ---\n%s", got, content)
+	if got != before {
+		t.Errorf("a value someone typed was rewritten:\n--- got ---\n%s\n--- want ---\n%s", got, before)
 	}
 	if strings.Contains(got, "priority: medium") {
 		t.Error("the default was substituted for a deliberate value")
@@ -813,10 +875,11 @@ func TestFixLeavesTheReasonPairingAlone(t *testing.T) {
 		st := newBacklog(t)
 		content := strings.Replace(clean, "status: todo", "status: declined", 1)
 		path := writeTask(t, st, "001-a-clean-task.md", content)
+		before := readFile(t, path)
 
 		report := run(t, st, Options{Fix: true})
-		if got := readFile(t, path); got != content {
-			t.Errorf("the file was rewritten:\n--- got ---\n%s\n--- want ---\n%s", got, content)
+		if got := readFile(t, path); got != before {
+			t.Errorf("the file was rewritten:\n--- got ---\n%s\n--- want ---\n%s", got, before)
 		}
 		if f := mustFind(t, report, "no reason is recorded"); f.Severity != "error" {
 			t.Errorf("severity = %q, want error", f.Severity)
@@ -827,11 +890,12 @@ func TestFixLeavesTheReasonPairingAlone(t *testing.T) {
 		st := newBacklog(t)
 		content := strings.Replace(clean, "priority: high", "priority: high\nreason: not worth it", 1)
 		path := writeTask(t, st, "001-a-clean-task.md", content)
+		before := readFile(t, path)
 
 		report := run(t, st, Options{Fix: true})
 		got := readFile(t, path)
-		if got != content {
-			t.Errorf("the file was rewritten:\n--- got ---\n%s\n--- want ---\n%s", got, content)
+		if got != before {
+			t.Errorf("the file was rewritten:\n--- got ---\n%s\n--- want ---\n%s", got, before)
 		}
 		if !strings.Contains(got, "reason: not worth it") {
 			t.Error("prose someone wrote was deleted by --fix")

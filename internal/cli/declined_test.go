@@ -31,7 +31,8 @@ func TestSetDeclineRules(t *testing.T) {
 			t.Errorf("Reason = %q", got.Reason)
 		}
 		file := readTaskFile(t, h.taskPath("declined", "001-a-finding.md"))
-		if !strings.Contains(file, "status: declined") || !strings.Contains(file, "reason: the fix costs more than the bug") {
+		// The folder records the status; the file records only the reason.
+		if strings.Contains(file, "status:") || !strings.Contains(file, "reason: the fix costs more than the bug") {
 			t.Errorf("the decline was not written to the file:\n%s", file)
 		}
 	})

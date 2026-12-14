@@ -4,19 +4,19 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const canonical = `---
 id: 1
 title: Race in session cache
-status: todo
 priority: high
 tags:
   - bug
   - concurrency
 links: []
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T20:59:51Z
   author: agent
   source:
@@ -32,9 +32,17 @@ Two goroutines write the map.
 A second paragraph, kept verbatim.
 `
 
+// parseOK parses content as a file still in the old flat layout, where the
+// frontmatter status field is what the status is read from.
 func parseOK(t *testing.T, name, content string) *Task {
 	t.Helper()
-	task, err := Parse(name, []byte(content))
+	return parseIn(t, name, "", content)
+}
+
+// parseIn parses content as a file lying in the given status folder.
+func parseIn(t *testing.T, name, folder, content string) *Task {
+	t.Helper()
+	task, err := Parse(name, folder, []byte(content))
 	if err != nil {
 		t.Fatalf("Parse(%q) failed: %v", name, err)
 	}
@@ -42,7 +50,7 @@ func parseOK(t *testing.T, name, content string) *Task {
 }
 
 func TestParseReadsEveryField(t *testing.T) {
-	got := parseOK(t, "001-race-in-session-cache.md", canonical)
+	got := parseIn(t, "001-race-in-session-cache.md", StatusTodo, canonical)
 
 	if got.ID != 1 {
 		t.Errorf("ID = %d, want 1", got.ID)
@@ -59,7 +67,7 @@ func TestParseReadsEveryField(t *testing.T) {
 	if strings.Join(got.Tags, ",") != "bug,concurrency" {
 		t.Errorf("Tags = %v", got.Tags)
 	}
-	if got.Meta.Schema != 1 || got.Meta.Created != "2026-08-30T20:59:51Z" || got.Meta.Author != AuthorAgent {
+	if got.Meta.Schema != 2 || got.Meta.Created != "2026-08-30T20:59:51Z" || got.Meta.Author != AuthorAgent {
 		t.Errorf("Meta = %+v", got.Meta)
 	}
 	if strings.Join(got.Meta.Source.Files, ",") != "internal/session/cache.go" {
@@ -87,12 +95,11 @@ func TestRoundTripIsByteIdentical(t *testing.T) {
 		"minimal": `---
 id: 3
 title: A bare task
-status: doing
 priority: medium
 tags: []
 links: []
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T20:59:51Z
   author: human
   refs: []
@@ -101,12 +108,11 @@ metadata:
 		"empty body": `---
 id: 4
 title: No description at all
-status: done
 priority: low
 tags: []
 links: []
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T20:59:51Z
   author: agent
   refs: []
@@ -115,12 +121,11 @@ metadata:
 		"quoted title": `---
 id: 5
 title: 'Кириллический заголовок: проверка'
-status: todo
 priority: medium
 tags: []
 links: []
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T20:59:51Z
   author: agent
   refs: []
@@ -129,7 +134,6 @@ metadata:
 		"with links": `---
 id: 6
 title: Depends on the migration
-status: todo
 priority: medium
 tags: []
 links:
@@ -138,7 +142,7 @@ links:
   - type: related
     id: 9
 metadata:
-  schema: 1
+  schema: 2
   created: 2026-08-30T20:59:51Z
   author: agent
   refs: []
@@ -147,7 +151,7 @@ metadata:
 	}
 	for name, content := range files {
 		t.Run(name, func(t *testing.T) {
-			got := parseOK(t, "001-x.md", content)
+			got := parseIn(t, "001-x.md", StatusTodo, content)
 			if out := string(got.Bytes()); out != content {
 				t.Errorf("round trip changed the file.\n--- got ---\n%s\n--- want ---\n%s", out, content)
 			}
@@ -213,7 +217,7 @@ func TestParseFailsOnlyWhenThereIsNothingToRead(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if _, err := Parse("001-x.md", []byte(c.content)); err == nil {
+			if _, err := Parse("001-x.md", "", []byte(c.content)); err == nil {
 				t.Error("expected an error")
 			}
 		})
@@ -515,9 +519,9 @@ func TestWriteAddsTheDefaultPriorityToAFileWithout(t *testing.T) {
 	if !strings.Contains(out, "priority: medium\n") {
 		t.Errorf("the default was not written down:\n%s", out)
 	}
-	// It belongs with the other author-owned judgements, right after status.
-	if !strings.Contains(out, "status: todo\npriority: medium\n") {
-		t.Errorf("priority was not written after status:\n%s", out)
+	// It belongs with the other author-owned judgements, right after title.
+	if !strings.Contains(out, "title: x\npriority: medium\n") {
+		t.Errorf("priority was not written after title:\n%s", out)
 	}
 }
 
@@ -528,8 +532,9 @@ func TestUnrelatedWritePreservesPriority(t *testing.T) {
 	if !strings.Contains(out, "priority: high\n") {
 		t.Errorf("a status change lost the priority:\n%s", out)
 	}
-	if !strings.Contains(out, "status: doing\n") {
-		t.Errorf("the status change was not written:\n%s", out)
+	// The status is the folder Save picks, never a line in the file.
+	if strings.Contains(out, "status:") {
+		t.Errorf("the status was written into the file:\n%s", out)
 	}
 }
 
@@ -647,22 +652,37 @@ func TestParseReasonAndStatusMustAgree(t *testing.T) {
 			contains: "a reason applies only to a declined task",
 		},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := parseOK(t, "001-x.md", fmt.Sprintf(shell, c.status, c.fragment))
-			if c.contains == "" {
-				if countSeverity(got, SeverityError) != 0 {
-					t.Errorf("a well-paired file produced errors: %v", got.Issues)
+	// The pairing is checked against the status however it was learned: from
+	// the folder the file lies in, or from the field of a file still in the
+	// old flat layout.
+	inFolder := func(t *testing.T, status, fragment string) *Task {
+		return parseIn(t, "001-x.md", status, fmt.Sprintf("---\nid: 1\ntitle: x\n%stags: []\n---\n", fragment))
+	}
+	flat := func(t *testing.T, status, fragment string) *Task {
+		return parseOK(t, "001-x.md", fmt.Sprintf(shell, status, fragment))
+	}
+	modes := []struct {
+		name  string
+		parse func(t *testing.T, status, fragment string) *Task
+	}{{"status folder", inFolder}, {"old flat layout", flat}}
+	for _, m := range modes {
+		for _, c := range cases {
+			t.Run(m.name+"/"+c.name, func(t *testing.T) {
+				got := m.parse(t, c.status, c.fragment)
+				if c.contains == "" {
+					if countSeverity(got, SeverityError) != 0 {
+						t.Errorf("a well-paired file produced errors: %v", got.Issues)
+					}
+					return
 				}
-				return
-			}
-			if !hasIssue(got, SeverityError, c.contains) {
-				t.Errorf("expected an error containing %q, got %v", c.contains, got.Issues)
-			}
-			if !got.HasBlockingIssue() {
-				t.Errorf("the pairing error did not block repair: %v", got.Issues)
-			}
-		})
+				if !hasIssue(got, SeverityError, c.contains) {
+					t.Errorf("expected an error containing %q, got %v", c.contains, got.Issues)
+				}
+				if !got.HasBlockingIssue() {
+					t.Errorf("the pairing error did not block repair: %v", got.Issues)
+				}
+			})
+		}
 	}
 }
 
@@ -799,5 +819,75 @@ func TestUnrelatedWritePreservesAssignee(t *testing.T) {
 	}
 	if !strings.Contains(out, "priority: high\n") {
 		t.Errorf("the priority change was not written:\n%s", out)
+	}
+}
+
+// A file in a status folder that still carries a status field from the
+// previous format takes its status from the folder, whatever the field says,
+// and the field is neither an error nor an unrecognised key.
+func TestParseLeftoverStatusFieldDefersToTheFolder(t *testing.T) {
+	cases := []struct {
+		name      string
+		field     string
+		wantValue string
+	}{
+		{"agrees with the folder", "status: todo\n", "todo"},
+		{"disagrees with the folder", "status: done\n", "done"},
+		{"outside the permitted set", "status: in-progress\n", "in-progress"},
+		{"not a string", "status:\n  - todo\n", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := parseIn(t, "001-x.md", StatusTodo, "---\nid: 1\ntitle: x\n"+c.field+"priority: low\ntags: []\n---\n")
+			if got.Status != StatusTodo {
+				t.Errorf("Status = %q, want the folder's todo", got.Status)
+			}
+			if !got.HasStatusField || got.StatusFieldValue != c.wantValue {
+				t.Errorf("leftover field = (%v, %q), want (true, %q)", got.HasStatusField, got.StatusFieldValue, c.wantValue)
+			}
+			for _, is := range got.Issues {
+				if strings.Contains(is.Message, "status") {
+					t.Errorf("the leftover field raised a parse issue; validate is what reports it: %v", is)
+				}
+			}
+		})
+	}
+}
+
+func TestParseInFolderWithoutStatusFieldIsClean(t *testing.T) {
+	// A schema-1 file without a status field cannot come from the old binary,
+	// but is a perfectly good file and is not reported for its version alone.
+	got := parseIn(t, "001-x.md", StatusDoing, "---\nid: 1\ntitle: x\npriority: low\ntags: []\nlinks: []\nmetadata:\n  schema: 1\n  created: 2026-08-30T20:59:51Z\n  author: agent\n  refs: []\n---\n")
+	if got.Status != StatusDoing || got.HasStatusField {
+		t.Errorf("Status = %q, HasStatusField = %v", got.Status, got.HasStatusField)
+	}
+	if len(got.Issues) != 0 {
+		t.Errorf("issues = %v, want none", got.Issues)
+	}
+}
+
+func TestWriteDropsTheLeftoverStatusField(t *testing.T) {
+	got := parseIn(t, "001-x.md", StatusTodo, "---\nid: 1\ntitle: x\nstatus: done\nowner: someone\npriority: low\ntags: []\nlinks: []\nmetadata:\n  schema: 1\n  created: 2026-08-30T20:59:51Z\n  author: agent\n  refs: []\n---\n")
+	out := string(got.Bytes())
+	if strings.Contains(out, "status:") {
+		t.Errorf("the leftover status field was written back:\n%s", out)
+	}
+	if !strings.Contains(out, "owner: someone\n") {
+		t.Errorf("an unrecognised field was lost along with status:\n%s", out)
+	}
+	if !strings.Contains(out, "  schema: 2\n") {
+		t.Errorf("the rewrite did not declare the current format:\n%s", out)
+	}
+	got.MarkWritten()
+	if got.Meta.Schema != SchemaVersion || got.HasStatusField {
+		t.Errorf("after MarkWritten: schema %d, HasStatusField %v", got.Meta.Schema, got.HasStatusField)
+	}
+}
+
+func TestNewTaskIsStampedWithTheCurrentFormat(t *testing.T) {
+	nt := New("A finding", "", nil, nil, nil, AuthorAgent, "", Source{}, time.Date(2026, 8, 30, 20, 59, 51, 0, time.UTC))
+	out := string(nt.Bytes())
+	if !strings.Contains(out, "  schema: 2\n") || strings.Contains(out, "status:") {
+		t.Errorf("a new task is not in format 2:\n%s", out)
 	}
 }

@@ -16,9 +16,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// SchemaVersion is the format version stamped into metadata.schema. It exists
-// to give a future format migration a foothold.
-const SchemaVersion = 1
+// SchemaVersion is the format version stamped into metadata.schema. Version 2
+// is the format in which a task's status is recorded only by the folder its
+// file lies in; version 1 files also carried a `status` field.
+const SchemaVersion = 2
+
+// StatusField is the frontmatter key that held the status before the folder
+// became its only record. It is still read from files in the old flat
+// layout, and reported and dropped everywhere else.
+const StatusField = "status"
 
 // The five permitted statuses. StatusDone and StatusDeclined are terminal;
 // the other three are not.
@@ -228,15 +234,19 @@ func NormalizeLinks(links []Link) []Link {
 	return out
 }
 
-// TopLevelKeys are the frontmatter keys the CLI understands. Unlike the
-// metadata block the top level is author-owned, so a key outside this set is
-// preserved and reported only as a warning.
-var TopLevelKeys = []string{"id", "title", "status", "priority", "reason", "assignee", "tags", "links", "metadata"}
+// TopLevelKeys are the frontmatter keys the CLI understands and writes.
+// Unlike the metadata block the top level is author-owned, so a key outside
+// this set is preserved and reported only as a warning - except StatusField,
+// which is understood but never written.
+var TopLevelKeys = []string{"id", "title", "priority", "reason", "assignee", "tags", "links", "metadata"}
 
 // Task is one backlog entry.
 type Task struct {
-	ID       int
-	Title    string
+	ID    int
+	Title string
+	// Status is the folder the file lies in, or for a file still in the old
+	// flat layout the status its frontmatter declares. It is never written
+	// into the file: the folder Save picks from it is the record.
 	Status   string
 	Priority string
 	// Reason is the prose explanation of a decline. It is present exactly
@@ -262,6 +272,13 @@ type Task struct {
 	// Path is the absolute path the task was read from, empty for a task that
 	// has not been written yet.
 	Path string
+
+	// HasStatusField records that a file in a status folder still carries a
+	// StatusField key from the previous format, and StatusFieldValue what it
+	// said (empty when it was not a string). The folder decides the status
+	// regardless; validate reports the field and any write drops it.
+	HasStatusField   bool
+	StatusFieldValue string
 
 	// Issues collects the deviations found while reading the file. Commands
 	// that only need the task ignore them; validate is what reports them.

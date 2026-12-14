@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/weldnor/backlog/internal/hooks"
+	"github.com/weldnor/backlog/internal/ops"
 )
 
 // runAssign changes who a task is assigned to. It is deliberately its own
@@ -53,24 +53,10 @@ func runAssign(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	t, err := st.Find(id)
+	t, err := ops.Assign(st, env.Stderr, id, assignee)
 	if err != nil {
-		return err
+		return opsError(err)
 	}
-
-	prevAssignee := t.Assignee
-	if err := hooks.RunPre(env.Stderr, st.Root, st.Project, hooks.PreAssign, t, map[string]string{
-		"BACKLOG_NEW_ASSIGNEE": assignee,
-	}); err != nil {
-		return err
-	}
-	t.Assignee = assignee
-	if err := st.Save(t); err != nil {
-		return err
-	}
-	hooks.Run(env.Stderr, st.Root, st.Project, hooks.PostAssign, t, map[string]string{
-		"BACKLOG_PREVIOUS_ASSIGNEE": prevAssignee,
-	})
 
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))

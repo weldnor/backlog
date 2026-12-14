@@ -1,0 +1,24 @@
+◆ backlog  demo                             view list  sort priority, id  ● live
+ / filter: none                                                         7 of 7
+    ID P TITLE                                       TAGS         WHO       AGE
+ ◌ NEW 2
+›    3 ▲ Origin header not checked on PATCH          #webui #sec…            4d
+     2 ● Filter drops tasks with uppercase tags      #webui                  3d
+ ○ TODO 2
+     1 ▲ Watcher misses renames on Windows           #tui #store  anton      2d
+     7 ▽ Release notes for the TUI                                           9d
+ ◐ DOING 1
+     4 ● Board columns overflow at 80 columns        #tui         claude     5d
+ ● DONE 1
+     6 ● Add a version command                                               8d
+ ⊘ DECLINED 1
+     5 ▽ Flaky end-to-end serve test                                         7d
+
+
+
+
+
+
+
+
+ LIST   j/k move  ⏎ open  tab board  a add  s status  p priority  ? help  q quit

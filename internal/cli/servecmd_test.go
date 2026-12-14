@@ -2,12 +2,11 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -46,11 +45,15 @@ func waitFor(t *testing.T, get func() string) string {
 	return ""
 }
 
-func interruptSelf(t *testing.T) {
+// interruptible returns a context to put in Env and the function that ends
+// it, standing in for the interrupt that stops a real serve. Sending SIGINT to
+// the test process itself works only on Unix; the real signal is covered by
+// webui's own tests and end to end.
+func interruptible(t *testing.T) (context.Context, func()) {
 	t.Helper()
-	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
-		t.Fatalf("sending SIGINT to self: %v", err)
-	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	return ctx, cancel
 }
 
 func TestServeStartsPrintsURLAndShutsDownCleanly(t *testing.T) {
@@ -58,7 +61,8 @@ func TestServeStartsPrintsURLAndShutsDownCleanly(t *testing.T) {
 	h.initBacklog()
 
 	var stdout, stderr syncBuffer
-	env := Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir}
+	ctx, interrupt := interruptible(t)
+	env := Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir, Context: ctx}
 	done := make(chan int, 1)
 	go func() { done <- Run(env, []string{"serve", "--port", "0", "--no-open", "--json"}) }()
 
@@ -73,14 +77,14 @@ func TestServeStartsPrintsURLAndShutsDownCleanly(t *testing.T) {
 		t.Errorf("url = %q, want http://127.0.0.1:<port>", v.URL)
 	}
 
-	interruptSelf(t)
+	interrupt()
 	select {
 	case code := <-done:
 		if code != 0 {
 			t.Errorf("exit code = %d after a clean interrupt, want 0; stderr: %s", code, stderr.String())
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("backlog serve did not exit after SIGINT")
+		t.Fatal("backlog serve did not exit after an interrupt")
 	}
 }
 
@@ -101,12 +105,13 @@ func TestServeWarnsOnlyForNonLoopbackHost(t *testing.T) {
 
 	// Default host: no warning.
 	var stdout, stderr syncBuffer
+	ctx, interrupt := interruptible(t)
 	done := make(chan int, 1)
 	go func() {
-		done <- Run(Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir}, []string{"serve", "--port", "0", "--no-open", "--json"})
+		done <- Run(Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir, Context: ctx}, []string{"serve", "--port", "0", "--no-open", "--json"})
 	}()
 	waitFor(t, stdout.String)
-	interruptSelf(t)
+	interrupt()
 	<-done
 	if strings.Contains(stderr.String(), "exposes") {
 		t.Errorf("stderr warned about exposure on the default loopback host: %q", stderr.String())
@@ -114,16 +119,17 @@ func TestServeWarnsOnlyForNonLoopbackHost(t *testing.T) {
 
 	// A non-loopback host: warned, before the server even starts.
 	var stdout2, stderr2 syncBuffer
+	ctx2, interrupt2 := interruptible(t)
 	done2 := make(chan int, 1)
 	go func() {
-		done2 <- Run(Env{Stdout: &stdout2, Stderr: &stderr2, Dir: h.dir}, []string{"serve", "--host", "0.0.0.0", "--port", "0", "--no-open", "--json"})
+		done2 <- Run(Env{Stdout: &stdout2, Stderr: &stderr2, Dir: h.dir, Context: ctx2}, []string{"serve", "--host", "0.0.0.0", "--port", "0", "--no-open", "--json"})
 	}()
 	waitFor(t, stdout2.String)
 	warned := waitFor(t, stderr2.String)
 	if !strings.Contains(warned, "0.0.0.0") || !strings.Contains(warned, "exposes") {
 		t.Errorf("stderr = %q, want a warning naming the exposure for a non-loopback host", warned)
 	}
-	interruptSelf(t)
+	interrupt2()
 	<-done2
 }
 
@@ -138,19 +144,20 @@ func TestServeWithRealOpenerStillStartsAndExitsCleanly(t *testing.T) {
 	h.initBacklog()
 
 	var stdout, stderr syncBuffer
+	ctx, interrupt := interruptible(t)
 	done := make(chan int, 1)
 	go func() {
-		done <- Run(Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir}, []string{"serve", "--port", "0", "--json"})
+		done <- Run(Env{Stdout: &stdout, Stderr: &stderr, Dir: h.dir, Context: ctx}, []string{"serve", "--port", "0", "--json"})
 	}()
 	waitFor(t, stdout.String)
 
-	interruptSelf(t)
+	interrupt()
 	select {
 	case code := <-done:
 		if code != 0 {
 			t.Errorf("exit code = %d, want 0: a browser-launch failure must not fail the command; stderr: %s", code, stderr.String())
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("backlog serve did not exit after SIGINT")
+		t.Fatal("backlog serve did not exit after an interrupt")
 	}
 }

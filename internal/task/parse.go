@@ -19,13 +19,17 @@ var ErrNoFrontmatter = errors.New("file does not start with a YAML frontmatter b
 const frontmatterFence = "---"
 
 // Parse reads a task file. name is the base file name, used to recover an
-// identifier when the frontmatter has lost one.
+// identifier when the frontmatter has lost one. folder is the status folder
+// the file lies in, and is the task's status: the file itself is not asked.
+// An empty folder means the file is still in the old flat layout, which has
+// no folder to take a status from, so only then is the frontmatter `status`
+// field read for the status.
 //
 // Parsing fails only when the frontmatter is absent or is not valid YAML.
 // Every other deviation — a missing field, an unknown status, a stray key — is
 // recorded on the returned task's Issues so that the file stays usable and
 // validate is what reports it.
-func Parse(name string, data []byte) (*Task, error) {
+func Parse(name, folder string, data []byte) (*Task, error) {
 	front, body, err := splitFrontmatter(data)
 	if err != nil {
 		return nil, err
@@ -53,7 +57,12 @@ func Parse(name string, data []byte) (*Task, error) {
 
 	t.readID(root, name)
 	t.readTitle(root)
-	t.readStatus(root)
+	if ValidStatus(folder) {
+		t.Status = folder
+		t.readStatusField(root)
+	} else {
+		t.readStatus(root)
+	}
 	t.readPriority(root)
 	t.readReason(root)
 	t.checkReasonPairing()
@@ -155,8 +164,26 @@ func (t *Task) readTitle(root *yaml.Node) {
 	}
 }
 
+// readStatusField records a `status` key left in a file that lies in a status
+// folder, written by a version of the CLI that kept the status in the
+// frontmatter. The folder has already decided the status, so the value is
+// only kept for validate to report and repair to name; it is never written
+// back.
+func (t *Task) readStatusField(root *yaml.Node) {
+	n, ok := mapGet(root, StatusField)
+	if !ok {
+		return
+	}
+	t.HasStatusField = true
+	if n.Kind == yaml.ScalarNode {
+		t.StatusFieldValue = n.Value
+	}
+}
+
+// readStatus reads the status of a file still in the old flat layout, where
+// the frontmatter field is the only record of it.
 func (t *Task) readStatus(root *yaml.Node) {
-	n, ok := mapGet(root, "status")
+	n, ok := mapGet(root, StatusField)
 	if !ok {
 		t.issue(SeverityError, false, "status is missing")
 		return
@@ -526,7 +553,7 @@ func (t *Task) readRefs(n *yaml.Node) {
 func (t *Task) notePreservedKeys(root *yaml.Node) {
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		key := root.Content[i].Value
-		if known(key, TopLevelKeys) {
+		if known(key, TopLevelKeys) || key == StatusField {
 			continue
 		}
 		t.issue(SeverityWarning, false, "%s is not a field the CLI understands; it is preserved unchanged", key)

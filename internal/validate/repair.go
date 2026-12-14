@@ -11,9 +11,11 @@ import (
 // repair fixes the findings that have a single unambiguous correction:
 // renaming a file whose slug drifted from its title, adding a missing format
 // version, writing down the default priority where none was recorded,
-// normalising timestamp formatting, de-duplicating tags, and moving a task
-// file into the folder for its status - including every file still in the
-// old flat layout.
+// normalising timestamp formatting, de-duplicating tags, removing the status
+// field the previous format left in a file in a status folder, and moving
+// every file still in the old flat layout into the folder its status field
+// names. Removing a leftover field never moves the file: the folder is the
+// status, so it is what is kept even when the field disagreed.
 //
 // Everything that needs a judgement is left alone. Two tasks sharing an
 // identifier cannot be renumbered without deciding which one keeps the number,
@@ -57,6 +59,14 @@ func repair(st *store.Store) ([]string, error) {
 		if normalized, changed := task.NormalizeCreated(t.Meta.Created); changed {
 			t.Meta.Created = normalized
 			changes = append(changes, fmt.Sprintf("normalised metadata.created to %s", normalized))
+		}
+		if t.HasStatusField {
+			if t.StatusFieldValue == t.Status {
+				changes = append(changes, "removed the status field; the folder is the status")
+			} else {
+				changes = append(changes, fmt.Sprintf(
+					"removed the status field, which said %q; the folder's status %s is kept", t.StatusFieldValue, t.Status))
+			}
 		}
 		if t.HasRepairableIssue() {
 			// Reading already dropped duplicate tags and recovered a missing

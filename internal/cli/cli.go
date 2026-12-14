@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,16 +14,22 @@ import (
 	"strings"
 )
 
-// Version is the build-time version string. Override with
-// -ldflags "-X github.com/weldnor/backlog/internal/cli.Version=..."
-var Version = "0.4.0"
-
 // Env carries everything a command needs from the outside world, so that tests
 // can run commands in a temporary directory with captured output.
 type Env struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	Dir    string
+	// Context, when set, ends long-running commands such as serve when it is
+	// done, as an interrupt would. Nil means context.Background().
+	Context context.Context
+}
+
+func (e Env) context() context.Context {
+	if e.Context == nil {
+		return context.Background()
+	}
+	return e.Context
 }
 
 // OSEnv returns the Env for a real process run.
@@ -67,6 +74,8 @@ func commands() []command {
 		{"stats", "summarize the backlog by status, priority and tag", runStats},
 		{"validate", "check the backlog for problems", runValidate},
 		{"serve", "start a local web UI for people to browse and edit the backlog", runServe},
+		{"tui", "open a full-screen terminal UI to browse and edit the backlog", runTUI},
+		{"version", "print the version and the commit the binary was built from", runVersion},
 	}
 }
 
@@ -91,9 +100,8 @@ func Run(env Env, args []string) int {
 	case "-h", "--help", "help":
 		writeHelp(env.Stdout)
 		return 0
-	case "-v", "--version", "version":
-		fmt.Fprintln(env.Stdout, Version)
-		return 0
+	case "-v", "--version":
+		args = append([]string{"version"}, args[1:]...)
 	}
 
 	if strings.HasPrefix(args[0], "-") {

@@ -80,8 +80,41 @@ func TestVersion(t *testing.T) {
 		if code != 0 {
 			t.Errorf("backlog %s exited %d: %s", arg, code, stderr)
 		}
-		if strings.TrimSpace(stdout) == "" {
-			t.Errorf("backlog %s printed no version", arg)
+		if !strings.HasPrefix(stdout, "backlog "+Version) {
+			t.Errorf("backlog %s printed %q, want it to start with %q", arg, stdout, "backlog "+Version)
+		}
+	}
+
+	if got := h.mustRun("version", "--short"); got != Version+"\n" {
+		t.Errorf("version --short printed %q, want %q", got, Version+"\n")
+	}
+
+	var b BuildInfo
+	if err := json.Unmarshal([]byte(h.mustRun("version", "--json")), &b); err != nil {
+		t.Fatalf("version --json is not JSON: %v", err)
+	}
+	if b.Version != Version || b.Go == "" {
+		t.Errorf("version --json = %+v, want version %q and a Go version", b, Version)
+	}
+
+	if code, _, _ := h.run("version", "extra"); code != 2 {
+		t.Errorf("version with an operand exited %d, want 2", code)
+	}
+}
+
+func TestBuildInfoString(t *testing.T) {
+	for _, tc := range []struct {
+		b    BuildInfo
+		want string
+	}{
+		{BuildInfo{Version: "1.2.3"}, "backlog 1.2.3"},
+		{
+			BuildInfo{Version: "1.2.3", Commit: "b1f63b1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Time: "2026-12-14T10:00:00Z", Modified: true},
+			"backlog 1.2.3 (b1f63b1aaaaa, 2026-12-14T10:00:00Z, modified)",
+		},
+	} {
+		if got := tc.b.String(); got != tc.want {
+			t.Errorf("%+v.String() = %q, want %q", tc.b, got, tc.want)
 		}
 	}
 }
@@ -146,7 +179,17 @@ func TestOldFlatLayoutIsReadAndWarnedAbout(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "An old finding")
 	h.mustRun("set", "1", "todo")
-	if err := os.Rename(h.taskPath("todo", "001-an-old-finding.md"), h.path(".backlog", "tasks", "001-an-old-finding.md")); err != nil {
+	// A file from that era recorded its status in the frontmatter, which is
+	// the only place an old-layout file's status can come from.
+	data, err := os.ReadFile(h.taskPath("todo", "001-an-old-finding.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := strings.Replace(string(data), "title: An old finding\n", "title: An old finding\nstatus: todo\n", 1)
+	if err := os.WriteFile(h.path(".backlog", "tasks", "001-an-old-finding.md"), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(h.taskPath("todo", "001-an-old-finding.md")); err != nil {
 		t.Fatal(err)
 	}
 
