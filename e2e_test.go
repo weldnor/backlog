@@ -662,8 +662,8 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 }
 
 // startServe starts `backlog serve` against dir as a real subprocess and
-// returns its base URL, ready to receive requests. It is shut down (SIGINT,
-// the same signal Ctrl+C sends) and reaped when the test ends.
+// returns its base URL, ready to receive requests. It is shut down by an
+// interrupt (SIGINT, or Ctrl+Break on Windows) and reaped when the test ends.
 func startServe(t *testing.T, dir string) string {
 	t.Helper()
 	cmd := exec.Command(binary, "serve", "--port", "0", "--no-open", "--json")
@@ -673,6 +673,7 @@ func startServe(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 	cmd.Stderr = os.Stderr
+	prepareInterrupt(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting backlog serve: %v", err)
 	}
@@ -686,7 +687,9 @@ func startServe(t *testing.T, dir string) string {
 	}
 
 	t.Cleanup(func() {
-		_ = cmd.Process.Signal(os.Interrupt)
+		if err := interrupt(cmd); err != nil {
+			t.Errorf("interrupting backlog serve: %v", err)
+		}
 		done := make(chan error, 1)
 		go func() { done <- cmd.Wait() }()
 		select {

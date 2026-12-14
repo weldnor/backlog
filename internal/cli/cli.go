@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -19,6 +20,16 @@ type Env struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	Dir    string
+	// Context, when set, ends long-running commands such as serve when it is
+	// done, as an interrupt would. Nil means context.Background().
+	Context context.Context
+}
+
+func (e Env) context() context.Context {
+	if e.Context == nil {
+		return context.Background()
+	}
+	return e.Context
 }
 
 // OSEnv returns the Env for a real process run.

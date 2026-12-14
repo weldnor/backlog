@@ -49,10 +49,11 @@ func (o Options) logf(format string, args ...any) {
 }
 
 // Serve starts the HTTP server backed by st and blocks until the process
-// receives an interrupt (SIGINT or SIGTERM), at which point it shuts down
-// gracefully and returns nil. It returns an error if the server cannot be
-// started, or if it stops for any reason other than a clean interrupt.
-func Serve(st *store.Store, opts Options) error {
+// receives an interrupt (SIGINT or SIGTERM) or ctx is done, at which point it
+// shuts down gracefully and returns nil. It returns an error if the server
+// cannot be started, or if it stops for any reason other than a clean
+// interrupt or cancellation.
+func Serve(ctx context.Context, st *store.Store, opts Options) error {
 	host := opts.Host
 	if host == "" {
 		host = "127.0.0.1"
@@ -74,7 +75,7 @@ func Serve(st *store.Store, opts Options) error {
 	// test — that acts the instant the URL appears can signal us before we
 	// would otherwise have installed the handler, and an uncaught SIGINT
 	// kills the process instead of triggering a graceful shutdown.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	url := "http://" + ln.Addr().String()

@@ -1,12 +1,11 @@
 package webui
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net"
-	"os"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -24,16 +23,18 @@ func (w writerFunc) Write(p []byte) (int, error) {
 
 func testLogger(fn func(string)) *log.Logger { return log.New(writerFunc(fn), "", 0) }
 
-func TestServeShutsDownOnInterrupt(t *testing.T) {
+func TestServeShutsDownWhenContextIsCancelled(t *testing.T) {
 	st, err := store.Init(t.TempDir())
 	if err != nil {
 		t.Fatalf("store.Init: %v", err)
 	}
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	ready := make(chan string, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(st, Options{Port: 0, Ready: func(url string) { ready <- url }})
+		done <- Serve(ctx, st, Options{Port: 0, Ready: func(url string) { ready <- url }})
 	}()
 
 	select {
@@ -42,17 +43,15 @@ func TestServeShutsDownOnInterrupt(t *testing.T) {
 		t.Fatal("server never became ready")
 	}
 
-	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
-		t.Fatalf("sending SIGINT to self: %v", err)
-	}
+	cancel()
 
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("Serve returned %v after an interrupt, want nil", err)
+			t.Fatalf("Serve returned %v after cancellation, want nil", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Serve did not return within the shutdown timeout after SIGINT")
+		t.Fatal("Serve did not return within the shutdown timeout after cancellation")
 	}
 }
 
@@ -69,7 +68,7 @@ func TestServeFailsWhenPortAlreadyInUse(t *testing.T) {
 	defer ln.Close()
 	port := ln.Addr().(*net.TCPAddr).Port
 
-	err = Serve(st, Options{Host: "127.0.0.1", Port: port})
+	err = Serve(context.Background(), st, Options{Host: "127.0.0.1", Port: port})
 	if err == nil {
 		t.Fatal("Serve returned nil for a port already in use, want an error")
 	}
@@ -89,10 +88,12 @@ func TestServeLogsBrowserLaunchFailureAndKeepsServing(t *testing.T) {
 	logCh := make(chan string, 1)
 	logger := testLogger(func(s string) { logCh <- s })
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	ready := make(chan struct{}, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(st, Options{
+		done <- Serve(ctx, st, Options{
 			Port:  0,
 			Open:  true,
 			Log:   logger,
@@ -110,15 +111,13 @@ func TestServeLogsBrowserLaunchFailureAndKeepsServing(t *testing.T) {
 		t.Error("expected a non-empty log line for the browser-launch failure")
 	}
 
-	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
-		t.Fatalf("sending SIGINT to self: %v", err)
-	}
+	cancel()
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatalf("Serve returned %v, want nil: a browser-launch failure must not fail the command", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Serve did not return after SIGINT")
+		t.Fatal("Serve did not return after cancellation")
 	}
 }

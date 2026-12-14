@@ -51,7 +51,7 @@ func runServe(env Env, args []string) error {
 		},
 	}
 
-	err = webui.Serve(st, opts)
+	err = webui.Serve(env.context(), st, opts)
 	if err != nil && !printed {
 		// The server never became ready — most commonly a port already in
 		// use — so nothing has been printed yet and this is a plain failure.
