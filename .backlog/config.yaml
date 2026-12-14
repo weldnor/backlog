@@ -1,0 +1,3 @@
+# Repository settings for backlog. version is the format of this backlog
+# as a whole; 'backlog migrate' upgrades an older one and bumps it.
+version: 2

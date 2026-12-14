@@ -102,7 +102,7 @@ func (s *scope) apply(st *store.Store) ([]*task.Task, error) {
 		}
 		out = append(out, t)
 	}
-	task.SortByID(out)
+	task.SortByCreated(out)
 	return out, nil
 }
 
@@ -115,8 +115,8 @@ func hasAllTags(t *task.Task, tags []string) bool {
 	return true
 }
 
-// openStore finds the backlog and, if any task files still lie in the old
-// flat layout, warns about them on stderr. The warning never fails the
+// openStore finds the backlog and warns on stderr if any task files still lie
+// in the old flat layout, or if the backlog needs `backlog migrate`. The warning never fails the
 // command: old-layout tasks are still read and written, and the first write
 // to one moves it into its status folder.
 func openStore(env Env) (*store.Store, error) {
@@ -125,6 +125,7 @@ func openStore(env Env) (*store.Store, error) {
 		return nil, err
 	}
 	warnLegacyLayout(env, st)
+	warnOldFormat(env, st)
 	return st, nil
 }
 

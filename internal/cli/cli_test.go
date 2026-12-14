@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -18,7 +19,18 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
+	t.Cleanup(task.UseSequentialIDsForTest())
 	return &harness{t: t, dir: t.TempDir()}
+}
+
+// num turns an identifier a test created, t0003, back into the number of
+// the task, 3, so that tests can state orders as lists of numbers.
+func num(id string) string {
+	n, err := strconv.Atoi(strings.TrimPrefix(id, "t"))
+	if err != nil {
+		return id
+	}
+	return strconv.Itoa(n)
 }
 
 // run invokes the CLI exactly as the process entry point does, so that the
@@ -138,7 +150,7 @@ func TestUnknownCommandGoesToStderr(t *testing.T) {
 func TestCommandsFailWithoutABacklog(t *testing.T) {
 	h := newHarness(t)
 	for _, args := range [][]string{
-		{"list"}, {"add", "x"}, {"show", "1"}, {"set", "1", "done"}, {"rm", "1"}, {"search", "x"}, {"validate"},
+		{"list"}, {"add", "x"}, {"show", "t0001"}, {"set", "t0001", "done"}, {"rm", "t0001"}, {"search", "x"}, {"validate"},
 	} {
 		code, stdout, stderr := h.run(args...)
 		if code == 0 {
@@ -178,18 +190,18 @@ func TestOldFlatLayoutIsReadAndWarnedAbout(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	h.mustRun("add", "An old finding")
-	h.mustRun("set", "1", "todo")
+	h.mustRun("set", "t0001", "todo")
 	// A file from that era recorded its status in the frontmatter, which is
 	// the only place an old-layout file's status can come from.
-	data, err := os.ReadFile(h.taskPath("todo", "001-an-old-finding.md"))
+	data, err := os.ReadFile(h.taskPath("todo", "t0001-an-old-finding.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	legacy := strings.Replace(string(data), "title: An old finding\n", "title: An old finding\nstatus: todo\n", 1)
-	if err := os.WriteFile(h.path(".backlog", "tasks", "001-an-old-finding.md"), []byte(legacy), 0o644); err != nil {
+	if err := os.WriteFile(h.path(".backlog", "tasks", "t0001-an-old-finding.md"), []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(h.taskPath("todo", "001-an-old-finding.md")); err != nil {
+	if err := os.Remove(h.taskPath("todo", "t0001-an-old-finding.md")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -217,7 +229,7 @@ func TestOldFlatLayoutIsReadAndWarnedAbout(t *testing.T) {
 	}
 
 	h.mustRun("validate", "--fix")
-	if _, err := os.Stat(h.taskPath("todo", "001-an-old-finding.md")); err != nil {
+	if _, err := os.Stat(h.taskPath("todo", "t0001-an-old-finding.md")); err != nil {
 		t.Errorf("--fix did not move the task into tasks/todo/: %v", err)
 	}
 	if _, _, stderr := h.run("list"); strings.Contains(stderr, "old layout") {
@@ -230,7 +242,7 @@ func TestInitLeavesExistingTasksAlone(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "An existing finding", "--description", "with a body")
 
-	path := h.taskPath("new", "001-an-existing-finding.md")
+	path := h.taskPath("new", "t0001-an-existing-finding.md")
 	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +268,7 @@ func TestAddMinimalCapture(t *testing.T) {
 	}
 
 	var got TaskView
-	decode(t, h.mustRun("show", "1", "--json"), &got)
+	decode(t, h.mustRun("show", "t0001", "--json"), &got)
 	if got.Status != "new" {
 		t.Errorf("Status = %q, want new", got.Status)
 	}
@@ -277,7 +289,7 @@ func TestAddFullCapture(t *testing.T) {
 		"--file", "internal/session/cache.go", "--file", "internal/session/store.go")
 
 	var got TaskView
-	decode(t, h.mustRun("show", "1", "--json"), &got)
+	decode(t, h.mustRun("show", "t0001", "--json"), &got)
 	if got.Title != "Race in session cache" {
 		t.Errorf("Title = %q", got.Title)
 	}
@@ -347,7 +359,7 @@ func TestAddNeverReadsStandardInput(t *testing.T) {
 	}()
 	<-done
 
-	if _, err := os.Stat(h.taskPath("new", "001-a-finding-captured-with-no-terminal.md")); err != nil {
+	if _, err := os.Stat(h.taskPath("new", "t0001-a-finding-captured-with-no-terminal.md")); err != nil {
 		t.Errorf("the task was not created: %v", err)
 	}
 }
@@ -358,9 +370,9 @@ func TestList(t *testing.T) {
 	h.mustRun("add", "First finding", "--tag", "bug")
 	h.mustRun("add", "Second finding", "--tag", "flake")
 	h.mustRun("add", "Third finding", "--tag", "bug")
-	h.mustRun("set", "1", "todo")
-	h.mustRun("set", "2", "doing")
-	h.mustRun("set", "3", "done")
+	h.mustRun("set", "t0001", "todo")
+	h.mustRun("set", "t0002", "doing")
+	h.mustRun("set", "t0003", "done")
 
 	t.Run("default scope covers every status", func(t *testing.T) {
 		var got []TaskView
@@ -373,7 +385,7 @@ func TestList(t *testing.T) {
 	t.Run("a status subcommand narrows to one status", func(t *testing.T) {
 		var got []TaskView
 		decode(t, h.mustRun("list", "done", "--json"), &got)
-		if len(got) != 1 || got[0].ID != 3 {
+		if len(got) != 1 || got[0].ID != "t0003" {
 			t.Errorf("got %v, want only task 3", idsOf(got))
 		}
 	})
@@ -381,7 +393,7 @@ func TestList(t *testing.T) {
 	t.Run("a subcommand and a tag filter combine", func(t *testing.T) {
 		var got []TaskView
 		decode(t, h.mustRun("list", "done", "--tag", "bug", "--json"), &got)
-		if len(got) != 1 || got[0].ID != 3 {
+		if len(got) != 1 || got[0].ID != "t0003" {
 			t.Errorf("got %v, want only task 3", idsOf(got))
 		}
 	})
@@ -443,10 +455,10 @@ func TestShow(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "An active task", "--description", "the body")
 	h.mustRun("add", "An archived task")
-	h.mustRun("set", "2", "done")
+	h.mustRun("set", "t0002", "done")
 
 	t.Run("an active task", func(t *testing.T) {
-		stdout := h.mustRun("show", "1")
+		stdout := h.mustRun("show", "t0001")
 		for _, want := range []string{"An active task", "new", "the body"} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("output does not contain %q:\n%s", want, stdout)
@@ -455,14 +467,14 @@ func TestShow(t *testing.T) {
 	})
 
 	t.Run("an archived task", func(t *testing.T) {
-		stdout := h.mustRun("show", "2")
+		stdout := h.mustRun("show", "t0002")
 		if !strings.Contains(stdout, "An archived task") {
 			t.Errorf("an archived task was not found:\n%s", stdout)
 		}
 	})
 
 	t.Run("an unknown identifier", func(t *testing.T) {
-		code, stdout, stderr := h.run("show", "99")
+		code, stdout, stderr := h.run("show", "t0099")
 		if code == 0 {
 			t.Error("an unknown identifier exited zero")
 		}
@@ -481,52 +493,52 @@ func TestSet(t *testing.T) {
 	h.mustRun("add", "A travelling task")
 
 	t.Run("doing moves the file into the doing folder", func(t *testing.T) {
-		h.mustRun("set", "1", "doing")
-		if _, err := os.Stat(h.taskPath("doing", "001-a-travelling-task.md")); err != nil {
+		h.mustRun("set", "t0001", "doing")
+		if _, err := os.Stat(h.taskPath("doing", "t0001-a-travelling-task.md")); err != nil {
 			t.Errorf("the task is not in tasks/doing/: %v", err)
 		}
-		if _, err := os.Stat(h.taskPath("new", "001-a-travelling-task.md")); !os.IsNotExist(err) {
+		if _, err := os.Stat(h.taskPath("new", "t0001-a-travelling-task.md")); !os.IsNotExist(err) {
 			t.Error("the old file was left in tasks/new/")
 		}
 	})
 
 	t.Run("setting the status it already has succeeds", func(t *testing.T) {
-		code, _, stderr := h.run("set", "1", "doing")
+		code, _, stderr := h.run("set", "t0001", "doing")
 		if code != 0 {
 			t.Errorf("exit = %d: %s", code, stderr)
 		}
 		var got TaskView
-		decode(t, h.mustRun("show", "1", "--json"), &got)
+		decode(t, h.mustRun("show", "t0001", "--json"), &got)
 		if got.Status != "doing" {
 			t.Errorf("Status = %q", got.Status)
 		}
 	})
 
 	t.Run("done moves the file and records the reference", func(t *testing.T) {
-		h.mustRun("set", "1", "done", "--ref", "openspec:add-auth")
-		if _, err := os.Stat(h.taskPath("done", "001-a-travelling-task.md")); err != nil {
+		h.mustRun("set", "t0001", "done", "--ref", "openspec:add-auth")
+		if _, err := os.Stat(h.taskPath("done", "t0001-a-travelling-task.md")); err != nil {
 			t.Errorf("a done task is not in tasks/done/: %v", err)
 		}
 		var got TaskView
-		decode(t, h.mustRun("show", "1", "--json"), &got)
+		decode(t, h.mustRun("show", "t0001", "--json"), &got)
 		if strings.Join(got.Metadata.Refs, ",") != "openspec:add-auth" {
 			t.Errorf("Refs = %v", got.Metadata.Refs)
 		}
 	})
 
 	t.Run("back out of done moves the file back", func(t *testing.T) {
-		h.mustRun("set", "1", "todo")
-		if _, err := os.Stat(h.taskPath("todo", "001-a-travelling-task.md")); err != nil {
+		h.mustRun("set", "t0001", "todo")
+		if _, err := os.Stat(h.taskPath("todo", "t0001-a-travelling-task.md")); err != nil {
 			t.Errorf("the task is not in tasks/todo/: %v", err)
 		}
-		if _, err := os.Stat(h.taskPath("done", "001-a-travelling-task.md")); !os.IsNotExist(err) {
+		if _, err := os.Stat(h.taskPath("done", "t0001-a-travelling-task.md")); !os.IsNotExist(err) {
 			t.Error("the old file was left in tasks/done/")
 		}
 	})
 
 	t.Run("an invalid status changes nothing", func(t *testing.T) {
-		before := readTaskFile(t, h.taskPath("todo", "001-a-travelling-task.md"))
-		code, stdout, stderr := h.run("set", "1", "blocked")
+		before := readTaskFile(t, h.taskPath("todo", "t0001-a-travelling-task.md"))
+		code, stdout, stderr := h.run("set", "t0001", "blocked")
 		if code == 0 {
 			t.Error("an invalid status was accepted")
 		}
@@ -536,13 +548,13 @@ func TestSet(t *testing.T) {
 		if !strings.Contains(stderr, "todo, doing, done") {
 			t.Errorf("stderr = %q, want the permitted values listed", stderr)
 		}
-		if after := readTaskFile(t, h.taskPath("todo", "001-a-travelling-task.md")); after != before {
+		if after := readTaskFile(t, h.taskPath("todo", "t0001-a-travelling-task.md")); after != before {
 			t.Error("the task was modified by a rejected status")
 		}
 	})
 
 	t.Run("an unknown task", func(t *testing.T) {
-		if code, _, _ := h.run("set", "99", "done"); code == 0 {
+		if code, _, _ := h.run("set", "t0099", "done"); code == 0 {
 			t.Error("setting an unknown task exited zero")
 		}
 	})
@@ -553,40 +565,40 @@ func TestSetRejectsDoneWhileBlocked(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "the blocker")
 	h.mustRun("add", "the blocked task")
-	h.mustRun("link", "add", "2", "blocked-by", "1")
+	h.mustRun("link", "add", "t0002", "blocked-by", "t0001")
 
 	t.Run("cannot be marked done while the blocker is unfinished", func(t *testing.T) {
-		code, stdout, stderr := h.run("set", "2", "done")
+		code, stdout, stderr := h.run("set", "t0002", "done")
 		if code == 0 {
 			t.Error("marking a blocked task done exited zero")
 		}
 		if stdout != "" {
 			t.Errorf("stdout = %q, want it empty", stdout)
 		}
-		if !strings.Contains(stderr, "blocked by task 1") {
+		if !strings.Contains(stderr, "blocked by task t0001") {
 			t.Errorf("stderr = %q, want it to name the blocker", stderr)
 		}
 		var got TaskView
-		decode(t, h.mustRun("show", "2", "--json"), &got)
+		decode(t, h.mustRun("show", "t0002", "--json"), &got)
 		if got.Status != "new" {
 			t.Errorf("Status = %q, want the task unchanged", got.Status)
 		}
 	})
 
 	t.Run("other statuses are unaffected", func(t *testing.T) {
-		h.mustRun("set", "2", "doing")
+		h.mustRun("set", "t0002", "doing")
 		var got TaskView
-		decode(t, h.mustRun("show", "2", "--json"), &got)
+		decode(t, h.mustRun("show", "t0002", "--json"), &got)
 		if got.Status != "doing" {
 			t.Errorf("Status = %q", got.Status)
 		}
 	})
 
 	t.Run("finishing the blocker allows it", func(t *testing.T) {
-		h.mustRun("set", "1", "done")
-		h.mustRun("set", "2", "done")
+		h.mustRun("set", "t0001", "done")
+		h.mustRun("set", "t0002", "done")
 		var got TaskView
-		decode(t, h.mustRun("show", "2", "--json"), &got)
+		decode(t, h.mustRun("show", "t0002", "--json"), &got)
 		if got.Status != "done" {
 			t.Errorf("Status = %q", got.Status)
 		}
@@ -598,10 +610,10 @@ func TestSetAllowsDoneWhenBlockerIsDeclined(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "the blocker")
 	h.mustRun("add", "the blocked task")
-	h.mustRun("link", "add", "2", "blocked-by", "1")
+	h.mustRun("link", "add", "t0002", "blocked-by", "t0001")
 
-	h.mustRun("set", "1", "declined", "--reason", "not worth doing")
-	if code, _, stderr := h.run("set", "2", "done"); code != 0 {
+	h.mustRun("set", "t0001", "declined", "--reason", "not worth doing")
+	if code, _, stderr := h.run("set", "t0002", "done"); code != 0 {
 		t.Errorf("a declined blocker still blocked completion: %s", stderr)
 	}
 }
@@ -611,10 +623,10 @@ func TestSetAllowsDoneAfterUnlinkingTheBlocker(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "the blocker")
 	h.mustRun("add", "the blocked task")
-	h.mustRun("link", "add", "2", "blocked-by", "1")
+	h.mustRun("link", "add", "t0002", "blocked-by", "t0001")
 
-	h.mustRun("link", "rm", "2", "blocked-by", "1")
-	if code, _, stderr := h.run("set", "2", "done"); code != 0 {
+	h.mustRun("link", "rm", "t0002", "blocked-by", "t0001")
+	if code, _, stderr := h.run("set", "t0002", "done"); code != 0 {
 		t.Errorf("unlinking the blocker did not allow completion: %s", stderr)
 	}
 }
@@ -624,24 +636,24 @@ func TestRm(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "Doomed")
 	h.mustRun("add", "Also doomed")
-	h.mustRun("set", "2", "done")
+	h.mustRun("set", "t0002", "done")
 
-	stdout := h.mustRun("rm", "1")
+	stdout := h.mustRun("rm", "t0001")
 	if !strings.Contains(stdout, "Doomed") {
 		t.Errorf("the removal was not reported: %q", stdout)
 	}
-	if _, err := os.Stat(h.taskPath("new", "001-doomed.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(h.taskPath("new", "t0001-doomed.md")); !os.IsNotExist(err) {
 		t.Error("the task file is still there")
 	}
 
 	// Removal reaches into every status folder.
-	h.mustRun("rm", "2")
-	if _, err := os.Stat(h.taskPath("done", "002-also-doomed.md")); !os.IsNotExist(err) {
+	h.mustRun("rm", "t0002")
+	if _, err := os.Stat(h.taskPath("done", "t0002-also-doomed.md")); !os.IsNotExist(err) {
 		t.Error("the done task is still there")
 	}
 
 	h.mustRun("add", "A survivor")
-	code, stdout, stderr := h.run("rm", "99")
+	code, stdout, stderr := h.run("rm", "t0099")
 	if code == 0 {
 		t.Error("removing an unknown task exited zero")
 	}
@@ -651,7 +663,7 @@ func TestRm(t *testing.T) {
 	if !strings.Contains(stderr, "no such task") {
 		t.Errorf("stderr = %q", stderr)
 	}
-	if _, err := os.Stat(h.taskPath("new", "001-a-survivor.md")); err != nil {
+	if _, err := os.Stat(h.taskPath("new", "t0003-a-survivor.md")); err != nil {
 		t.Error("a failed removal deleted something")
 	}
 }
@@ -660,10 +672,10 @@ func TestJSONOutputIsCleanOnFailure(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	for _, args := range [][]string{
-		{"show", "99", "--json"},
+		{"show", "t0099", "--json"},
 		{"list", "blocked", "--json"},
 		{"search", "[unclosed", "--regex", "--json"},
-		{"rm", "99", "--json"},
+		{"rm", "t0099", "--json"},
 	} {
 		code, stdout, stderr := h.run(args...)
 		if code == 0 {
@@ -688,21 +700,9 @@ func decode(t *testing.T, data string, v any) {
 func idsOf(views []TaskView) []string {
 	out := make([]string, 0, len(views))
 	for _, v := range views {
-		out = append(out, itoa(v.ID))
+		out = append(out, num(v.ID))
 	}
 	return out
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
 }
 
 func readTaskFile(t *testing.T, path string) string {
@@ -712,4 +712,34 @@ func readTaskFile(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func TestMigrateAndItsWarning(t *testing.T) {
+	h := newHarness(t)
+	h.initBacklog()
+	if err := os.Remove(h.path(".backlog", "config.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.taskPath("todo", "007-an-old-finding.md"),
+		[]byte("---\nid: 7\ntitle: An old finding\npriority: low\ntags: []\nlinks: []\nmetadata:\n  schema: 2\n  created: 2026-08-30T20:59:51Z\n  author: agent\n  refs: []\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Every command keeps working and points at migrate.
+	code, stdout, stderr := h.run("list")
+	if code != 0 || !strings.Contains(stdout, "007") || !strings.Contains(stderr, "backlog migrate") {
+		t.Fatalf("list on an old backlog: exit %d\n%s%s", code, stdout, stderr)
+	}
+
+	stdout = h.mustRun("migrate")
+	if !strings.Contains(stdout, "007 -> t0001  An old finding") || !strings.Contains(stdout, "format version 1 -> 2") {
+		t.Errorf("migrate output:\n%s", stdout)
+	}
+	code, stdout, stderr = h.run("show", "7")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "id       t0001\nwas      007\n") {
+		t.Errorf("show by the old number after migrate: exit %d\n%s%s", code, stdout, stderr)
+	}
+	if out := h.mustRun("migrate"); !strings.Contains(out, "up to date") {
+		t.Errorf("a second migrate: %s", out)
+	}
 }

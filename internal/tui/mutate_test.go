@@ -94,7 +94,7 @@ func TestPreHookRefusal(t *testing.T) {
 func TestOutsideEditIsKept(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{})
 	desc := "Rewritten by an agent."
-	if _, err := ops.Edit(h.st, io.Discard, 2, ops.EditChange{Description: &desc}); err != nil {
+	if _, err := ops.Edit(h.st, io.Discard, "t0002", ops.EditChange{Description: &desc}); err != nil {
 		t.Fatal(err)
 	}
 	h.selectTask(2)
@@ -109,15 +109,15 @@ func TestOutsideEditIsKept(t *testing.T) {
 func TestTaskDeletedMeanwhile(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{})
 	h.selectTask(2)
-	if _, err := ops.Remove(h.st, io.Discard, 2); err != nil {
+	if _, err := ops.Remove(h.st, io.Discard, "t0002"); err != nil {
 		t.Fatal(err)
 	}
 	h.press("s")
 	h.do("2")
-	if !strings.Contains(h.toastsText(), "task 2 no longer exists") {
+	if !strings.Contains(h.toastsText(), "task t0002 no longer exists") {
 		t.Errorf("toast %q", h.toastsText())
 	}
-	if h.selected() == 2 || h.m.find(2) != nil {
+	if h.selected() == 2 || h.m.find("t0002") != nil {
 		t.Error("the deleted task is still shown")
 	}
 }
@@ -133,7 +133,7 @@ func TestSetStatus(t *testing.T) {
 	}
 	h.do("3")
 	inFolder(t, h, 1, task.StatusDoing)
-	if !strings.Contains(h.toastsText(), "#1 → doing") {
+	if !strings.Contains(h.toastsText(), "#t0001 → doing") {
 		t.Errorf("toast %q", h.toastsText())
 	}
 	if h.selected() != 1 {
@@ -150,7 +150,7 @@ func TestSetPriority(t *testing.T) {
 	if tk.Priority != task.PriorityHigh || tk.Status != task.StatusNew {
 		t.Errorf("priority %s status %s", tk.Priority, tk.Status)
 	}
-	if !strings.Contains(h.toastsText(), "#2 priority high") {
+	if !strings.Contains(h.toastsText(), "#t0002 priority high") {
 		t.Errorf("toast %q", h.toastsText())
 	}
 }
@@ -223,7 +223,7 @@ func blockedDialog(t *testing.T) *harness {
 		t.Fatalf("marking #7 done did not open the blocked dialog (overlay %q, toasts %q)", h.m.overlay, h.toastsText())
 	}
 	s := h.screen()
-	if !strings.Contains(s, "#7 cannot be marked done") || !strings.Contains(s, "blocked by #4 ◐ doing Board columns overflow") {
+	if !strings.Contains(s, "#t0007 cannot be marked done") || !strings.Contains(s, "blocked by #t0004 ◐ doing Board columns overflow") {
 		t.Errorf("dialog does not name the blocker:\n%s", s)
 	}
 	inFolder(t, h, 7, task.StatusTodo)
@@ -249,7 +249,7 @@ func TestBlockedDone(t *testing.T) {
 		if after.Status != before.Status || after.Title != before.Title || after.Priority != before.Priority || after.Body != before.Body {
 			t.Errorf("unlink changed more than the link: %+v", after)
 		}
-		if !strings.Contains(h.toastsText(), "#7 no longer blocked by #4") {
+		if !strings.Contains(h.toastsText(), "#t0007 no longer blocked by #t0004") {
 			t.Errorf("toast %q", h.toastsText())
 		}
 	})
@@ -326,13 +326,13 @@ func TestInPlaceEdits(t *testing.T) {
 	}
 
 	h.press("+")
-	h.typeText("blocked-by 3")
+	h.typeText("blocked-by t0003")
 	h.do("enter")
-	if got := h.find(2).Links; !reflect.DeepEqual(got, []task.Link{{Type: task.LinkBlockedBy, ID: 3}}) {
+	if got := h.find(2).Links; !reflect.DeepEqual(got, []task.Link{{Type: task.LinkBlockedBy, ID: "t0003"}}) {
 		t.Errorf("link add: %v", got)
 	}
 	h.press("+")
-	h.typeText("-blocked-by 3")
+	h.typeText("-blocked-by t0003")
 	h.do("enter")
 	if got := h.find(2).Links; len(got) != 0 {
 		t.Errorf("link remove: %v", got)
@@ -358,7 +358,7 @@ func TestDelete(t *testing.T) {
 	h.selectTask(6)
 	h.press("D")
 	s := h.screen()
-	if !strings.Contains(s, "Delete #6 Add a version command?") || !strings.Contains(s, "Declining it") {
+	if !strings.Contains(s, "Delete #t0006 Add a version command?") || !strings.Contains(s, "Declining it") {
 		t.Errorf("confirmation does not name the task and point at declining:\n%s", s)
 	}
 	h.do("n")
@@ -370,12 +370,12 @@ func TestDelete(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("file still there: %v", err)
 	}
-	if h.m.find(6) != nil || h.selected() == 6 {
-		t.Error("#6 still shown")
+	if h.m.find("t0006") != nil || h.selected() == 6 {
+		t.Error("#t0006 still shown")
 	}
 	h.press("tab")
 	if strings.Contains(h.screen(), "Add a version command") {
-		t.Error("#6 still on the board")
+		t.Error("#t0006 still on the board")
 	}
 }
 
@@ -400,7 +400,7 @@ func TestEditorRoundTrip(t *testing.T) {
 	var h *harness
 	// While the editor is open, an agent lowers the priority.
 	h = editorHarness(t, func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
-		if _, err := ops.SetPriority(h.st, io.Discard, 1, task.PriorityLow); err != nil {
+		if _, err := ops.SetPriority(h.st, io.Discard, "t0001", task.PriorityLow); err != nil {
 			t.Fatal(err)
 		}
 		return syncExec(c, done)
@@ -417,7 +417,7 @@ func TestEditorRoundTrip(t *testing.T) {
 	if after.Title != before.Title || !reflect.DeepEqual(after.Tags, before.Tags) || after.Assignee != before.Assignee || after.Status != before.Status {
 		t.Errorf("other fields changed: %+v", after)
 	}
-	if !strings.Contains(h.toastsText(), "#1 wrote description") {
+	if !strings.Contains(h.toastsText(), "#t0001 wrote description") {
 		t.Errorf("toast %q does not name the field written", h.toastsText())
 	}
 	if h.m.editErr != nil {
@@ -494,7 +494,7 @@ func TestCopyEmitsOSC52(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{})
 	h.selectTask(4)
 	_, out := runProgram(t, h.m, 150, 45, []string{"y", "Y"})
-	for _, s := range []string{"4", ".backlog/tasks/doing/" + filepath.Base(h.find(4).Path)} {
+	for _, s := range []string{"t0004", ".backlog/tasks/doing/" + filepath.Base(h.find(4).Path)} {
 		seq := "\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(s))
 		if !strings.Contains(string(out), seq) {
 			t.Errorf("no OSC52 sequence for %q in the output", s)
@@ -513,7 +513,7 @@ func TestOpenFirstFile(t *testing.T) {
 	}
 	h.selectTask(2)
 	h.press("o")
-	if len(opened) != 1 || !strings.Contains(h.toastsText(), "#2 records no files") {
+	if len(opened) != 1 || !strings.Contains(h.toastsText(), "#t0002 records no files") {
 		t.Errorf("opened %v, toast %q", opened, h.toastsText())
 	}
 }

@@ -30,7 +30,7 @@ interface TaskModalProps {
   onPatch: (body: PatchTaskBody) => Promise<void>;
   onDelete: () => void;
   // Jumps to another task from a link row, replacing what is open.
-  onOpenLink: (id: number) => void;
+  onOpenLink: (id: string) => void;
   // Reports a client-side validation problem (e.g. an empty title) the same
   // way a rejected PATCH would.
   onError: (message: string) => void;

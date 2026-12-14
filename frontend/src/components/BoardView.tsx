@@ -8,9 +8,9 @@ import { BoardColumn } from "./BoardColumn";
 
 interface BoardViewProps {
   tasks: TaskView[];
-  onOpen: (id: number) => void;
-  onMove: (id: number, status: string) => void;
-  onMenu?: (id: number, x: number, y: number) => void;
+  onOpen: (id: string) => void;
+  onMove: (id: string, status: string) => void;
+  onMenu?: (id: string, x: number, y: number) => void;
   /** Every task — threaded to each column's capture draft. */
   all: TaskView[];
   onCreated: () => void;
@@ -47,7 +47,7 @@ export function BoardView(
   { tasks, onOpen, onMove, onMenu, all, onCreated, onOpenFullForm, showToast }: BoardViewProps,
 ) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => loadCollapsed());
-  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   function toggleCollapse(status: string) {
     setCollapsed((prev) => {

@@ -123,7 +123,7 @@ func (m *Model) renderOverlay(lines []string) []string {
 		for i := range acts {
 			acts[i] = action("pick-" + itoa(i+1))
 		}
-		return m.pickerBox(lines, m.box("Set status "+m.g.info+" #"+itoa(t.ID)+" "+t.Title, body, dw, colAccent), acts)
+		return m.pickerBox(lines, m.box("Set status "+m.g.info+" #"+t.ID+" "+t.Title, body, dw, colAccent), acts)
 	case modePriority:
 		if t == nil {
 			return lines
@@ -137,7 +137,7 @@ func (m *Model) renderOverlay(lines []string) []string {
 			body = append(body, row)
 		}
 		body = append(body, "", m.keyHints(modePriority))
-		return m.pickerBox(lines, m.box("Set priority "+m.g.info+" #"+itoa(t.ID)+" "+t.Title, body, dw, colAccent),
+		return m.pickerBox(lines, m.box("Set priority "+m.g.info+" #"+t.ID+" "+t.Title, body, dw, colAccent),
 			[]action{actHigh, actMed, actLow})
 	case modeDecline:
 		d := m.find(m.declineID)
@@ -149,7 +149,7 @@ func (m *Model) renderOverlay(lines []string) []string {
 			hint = sError.Render("a reason is required to decline")
 		}
 		body := []string{
-			sMuted.Render(m.g.statusGlyph(task.StatusDeclined)+" decline ") + "#" + itoa(d.ID) + " " + d.Title,
+			sMuted.Render(m.g.statusGlyph(task.StatusDeclined)+" decline ") + "#" + d.ID + " " + d.Title,
 			"",
 			sFaint.Render("REASON"),
 			m.input.View(),
@@ -161,13 +161,13 @@ func (m *Model) renderOverlay(lines []string) []string {
 	case modeBlocked:
 		b := m.blocked
 		var body []string
-		body = append(body, sError.Bold(true).Render(m.g.fail+" #"+itoa(b.err.Task.ID)+" cannot be marked done"), "")
+		body = append(body, sError.Bold(true).Render(m.g.fail+" #"+b.err.Task.ID+" cannot be marked done"), "")
 		for i, bl := range b.err.Blockers {
 			cursor := "  "
 			if i == b.idx {
 				cursor = sAccent.Render(m.g.cursor) + " "
 			}
-			body = append(body, cursor+"blocked by "+statusStyle(bl.Status).Render("#"+itoa(bl.ID)+" "+m.g.statusGlyph(bl.Status)+" "+bl.Status)+" "+bl.Title)
+			body = append(body, cursor+"blocked by "+statusStyle(bl.Status).Render("#"+bl.ID+" "+m.g.statusGlyph(bl.Status)+" "+bl.Status)+" "+bl.Title)
 		}
 		body = append(body, "", sMuted.Render("finish, decline, or unlink it first"), "", m.keyHints(modeBlocked))
 		return m.center(lines, m.box("", body, dw, colError))
@@ -177,7 +177,7 @@ func (m *Model) renderOverlay(lines []string) []string {
 			return lines
 		}
 		body := []string{
-			"Delete #" + itoa(d.ID) + " " + d.Title + "?",
+			"Delete #" + d.ID + " " + d.Title + "?",
 			"",
 			sMuted.Render("Deleting removes the file and its history with it. Declining it"),
 			sMuted.Render("instead (s, then 5) keeps the finding and the reason searchable."),
@@ -191,7 +191,7 @@ func (m *Model) renderOverlay(lines []string) []string {
 		if d == nil {
 			return lines
 		}
-		body := []string{"#" + itoa(d.ID) + " " + d.Title, "", m.input.View()}
+		body := []string{"#" + d.ID + " " + d.Title, "", m.input.View()}
 		if m.inputOp == "link" {
 			body = append(body, sMuted.Render("types: "+strings.Join(task.LinkTypes, ", ")))
 		}
@@ -269,7 +269,7 @@ func (m *Model) renderCapture(lines []string) []string {
 			if i == c.dupIdx {
 				cursor = sAccent.Render(m.g.cursor) + " "
 			}
-			row := cursor + sMuted.Render(fitRight("#"+itoa(t.ID), 5)) + " " + statusStyle(t.Status).Render(m.g.statusGlyph(t.Status)) + " " + t.Title + "  " + sMuted.Render(t.Status)
+			row := cursor + sMuted.Render(fitRight("#"+t.ID, 5)) + " " + statusStyle(t.Status).Render(m.g.statusGlyph(t.Status)) + " " + t.Title + "  " + sMuted.Render(t.Status)
 			if i == c.dupIdx {
 				row = sSel.Render(row)
 			}

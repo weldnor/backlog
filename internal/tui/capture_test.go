@@ -133,8 +133,8 @@ func TestFilterCombinedQuery(t *testing.T) {
 	h.press("tab")
 	for i := range task.Statuses {
 		for _, tk := range h.m.column(i) {
-			if tk.ID != 3 {
-				t.Errorf("board shows #%d under the filter", tk.ID)
+			if tk.ID != "t0003" {
+				t.Errorf("board shows #%v under the filter", tk.ID)
 			}
 		}
 	}
@@ -173,7 +173,7 @@ func TestStartWithBoardAndFilter(t *testing.T) {
 	var shown []int
 	for i := range task.Statuses {
 		for _, tk := range h.m.column(i) {
-			shown = append(shown, tk.ID)
+			shown = append(shown, num(tk.ID))
 		}
 	}
 	if !reflect.DeepEqual(shown, []int{3, 1}) {
@@ -260,16 +260,16 @@ func TestLiveReload(t *testing.T) {
 	if h.m.find(nt.ID) == nil || !strings.Contains(h.screen(), "New finding") {
 		t.Fatal("the task added outside did not appear within two ticks")
 	}
-	if !strings.Contains(h.toastsText(), "#8 added outside the TUI") {
+	if !strings.Contains(h.toastsText(), "#t0008 added outside the TUI") {
 		t.Errorf("toast %q", h.toastsText())
 	}
 
 	// A change outside is picked up too.
-	if _, err := ops.SetStatus(h.st, io.Discard, 2, task.StatusDoing); err != nil {
+	if _, err := ops.SetStatus(h.st, io.Discard, "t0002", task.StatusDoing); err != nil {
 		t.Fatal(err)
 	}
 	tick(h)
-	if tk := h.m.find(2); tk == nil || tk.Status != task.StatusDoing {
+	if tk := h.m.find("t0002"); tk == nil || tk.Status != task.StatusDoing {
 		t.Error("status changed outside not picked up")
 	}
 }
@@ -277,11 +277,11 @@ func TestLiveReload(t *testing.T) {
 func TestSelectedTaskDeletedOutside(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{})
 	h.selectTask(1) // list order 3, 2, 1, 7, …
-	if _, err := ops.Remove(h.st, io.Discard, 1); err != nil {
+	if _, err := ops.Remove(h.st, io.Discard, "t0001"); err != nil {
 		t.Fatal(err)
 	}
 	tick(h)
-	if h.m.find(1) != nil {
+	if h.m.find("t0001") != nil {
 		t.Fatal("deleted task still loaded")
 	}
 	if h.selected() != 7 {

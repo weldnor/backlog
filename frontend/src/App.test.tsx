@@ -13,7 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import type { TaskView } from "./api";
 
-function task(over: Partial<TaskView> & { id: number; title: string }): TaskView {
+function task(over: Partial<TaskView> & { id: string; title: string }): TaskView {
   return {
     status: "todo",
     priority: "medium",
@@ -36,6 +36,7 @@ function task(over: Partial<TaskView> & { id: number; title: string }): TaskView
 
 let patchStatus = 200;
 let legacyFiles = 0;
+let legacyIds = 0;
 let listCalls = 0;
 let nextId = 100;
 // The task set the fake server owns for a test; a PATCH/POST mutates it in
@@ -43,13 +44,13 @@ let nextId = 100;
 let tasksState: TaskView[] = [];
 // Every PATCH/POST body the fake server saw, in order — the drag and capture
 // tests assert on them.
-let patchBodies: { id: number; body: Record<string, unknown> }[] = [];
+let patchBodies: { id: string; body: Record<string, unknown> }[] = [];
 let postBodies: Record<string, unknown>[] = [];
 
 function seedTasks() {
   tasksState = [
-    task({ id: 1, title: "Alpha bug", status: "doing", priority: "high", tags: ["ui"] }),
-    task({ id: 2, title: "Beta chore", status: "todo", priority: "low", tags: ["docs"] }),
+    task({ id: "1", title: "Alpha bug", status: "doing", priority: "high", tags: ["ui"] }),
+    task({ id: "2", title: "Beta chore", status: "todo", priority: "low", tags: ["docs"] }),
   ];
 }
 
@@ -69,11 +70,11 @@ function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
     } as Response);
 
   if (url.startsWith("/api/repo")) {
-    return json({ name: "demo", branch: "main", version: "9.9", legacy_files: legacyFiles });
+    return json({ name: "demo", branch: "main", version: "9.9", legacy_files: legacyFiles, legacy_ids: legacyIds });
   }
-  const idMatch = url.match(/^\/api\/tasks\/(\d+)/);
+  const idMatch = url.match(/^\/api\/tasks\/([^/?#]+)/);
   if (idMatch) {
-    const id = Number(idMatch[1]);
+    const id = decodeURIComponent(idMatch[1]);
     const t = tasksState.find((x) => x.id === id);
     if (method === "GET") {
       return t ? json(t) : json({ error: "not found" }, 404);
@@ -97,7 +98,7 @@ function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
     const body = JSON.parse(String(init?.body));
     postBodies.push(body);
     const created = task({
-      id: nextId++,
+      id: `n${String(nextId++).padStart(4, "0")}`,
       title: body.title,
       status: "new",
       priority: body.priority || "medium",
@@ -163,6 +164,7 @@ async function openFromList(user: ReturnType<typeof userEvent.setup>, title: str
 beforeEach(() => {
   patchStatus = 200;
   legacyFiles = 0;
+  legacyIds = 0;
   listCalls = 0;
   nextId = 100;
   patchBodies = [];
@@ -199,16 +201,25 @@ describe("App", () => {
     expect(banner.parentElement).toHaveTextContent("backlog validate --fix");
   });
 
+  it("points at backlog migrate while tasks are numbered sequentially", async () => {
+    legacyIds = 2;
+    render(<App />);
+    const banner = await screen.findByText(/Sequential task numbers/);
+    expect(banner.parentElement).toHaveTextContent("2 tasks are numbered sequentially");
+    expect(banner.parentElement).toHaveTextContent("backlog migrate");
+  });
+
   it("shows no layout warning for a backlog in the current layout", async () => {
     render(<App />);
     await within(listView()).findByText("Alpha bug");
     expect(screen.queryByText(/Old file layout/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sequential task numbers/)).not.toBeInTheDocument();
   });
 
   it("shows done and declined tasks by default without an archive toggle", async () => {
     tasksState.push(
-      task({ id: 3, title: "Gamma shipped", status: "done" }),
-      task({ id: 4, title: "Delta dropped", status: "declined", reason: "dup" }),
+      task({ id: "3", title: "Gamma shipped", status: "done" }),
+      task({ id: "4", title: "Delta dropped", status: "declined", reason: "dup" }),
     );
     render(<App />);
 
@@ -332,7 +343,7 @@ describe("App", () => {
     await within(listView()).findByText("Alpha bug");
     const callsBefore = listCalls;
 
-    tasksState.push(task({ id: 5, title: "Epsilon added", status: "todo" }));
+    tasksState.push(task({ id: "5", title: "Epsilon added", status: "todo" }));
     act(() => {
       window.dispatchEvent(new Event("focus"));
     });
@@ -426,7 +437,7 @@ describe("App", () => {
     await user.type(within(dialog).getByLabelText("Assignee"), "weldnor{Enter}");
 
     await waitFor(() =>
-      expect(patchBodies).toContainEqual({ id: 1, body: { assignee: "weldnor" } }),
+      expect(patchBodies).toContainEqual({ id: "1", body: { assignee: "weldnor" } }),
     );
     expect(await within(dialog).findByRole("button", { name: "Assignee" })).toHaveTextContent(
       "weldnor",
@@ -498,7 +509,7 @@ describe("App", () => {
   });
 
   it("shows a task's links and jumps to the target when its title is clicked", async () => {
-    tasksState[0].links = [{ type: "blocks", id: 2 }];
+    tasksState[0].links = [{ type: "blocks", id: "2" }];
     const user = userEvent.setup();
     render(<App />);
 
@@ -546,7 +557,7 @@ describe("App", () => {
     fireEvent.dragOver(column("Doing"), { dataTransfer: dt });
     fireEvent.drop(column("Doing"), { dataTransfer: dt });
 
-    await waitFor(() => expect(patchBodies).toEqual([{ id: 2, body: { status: "doing" } }]));
+    await waitFor(() => expect(patchBodies).toEqual([{ id: "2", body: { status: "doing" } }]));
     await waitFor(() =>
       expect(within(column("Doing")).getByText("Beta chore")).toBeInTheDocument(),
     );
@@ -567,7 +578,7 @@ describe("App", () => {
 
     await waitFor(() =>
       expect(patchBodies).toEqual([
-        { id: 1, body: { status: "declined", reason: "out of scope" } },
+        { id: "1", body: { status: "declined", reason: "out of scope" } },
       ]),
     );
   });

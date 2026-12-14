@@ -10,13 +10,13 @@ interface LinkPickerProps {
   // with the target's current title and status.
   tasks: TaskView[];
   // Omitted for a task still being created, which has no id yet to exclude.
-  excludeId?: number;
+  excludeId?: string;
   onChange: (links: LinkView[]) => void;
   // Opens a linked task's own detail, replacing what is open.
-  onOpen: (id: number) => void;
+  onOpen: (id: string) => void;
 }
 
-function targetTask(tasks: TaskView[], id: number): TaskView | undefined {
+function targetTask(tasks: TaskView[], id: string): TaskView | undefined {
   return tasks.find((t) => t.id === id);
 }
 
@@ -70,7 +70,7 @@ export function LinkPicker({ links, tasks, excludeId, onChange, onOpen }: LinkPi
     setPickerOpen(true);
   }
 
-  function addLink(id: number) {
+  function addLink(id: string) {
     onChange([...links, { type, id }]);
     setPickerOpen(false);
   }

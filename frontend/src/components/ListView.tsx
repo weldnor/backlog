@@ -6,9 +6,9 @@ import { PriorityDot } from "./TaskCard";
 
 interface ListViewProps {
   tasks: TaskView[];
-  openId: number | null;
-  onOpen: (id: number) => void;
-  onMenu?: (id: number, x: number, y: number) => void;
+  openId: string | null;
+  onOpen: (id: string) => void;
+  onMenu?: (id: string, x: number, y: number) => void;
 }
 
 function activateOnKey(e: KeyboardEvent<HTMLDivElement>, run: () => void) {

@@ -52,7 +52,7 @@ func runTUI(env Env, args []string) error {
 	if fs.NArg() > 1 {
 		return usagef("unexpected argument %q", fs.Arg(1))
 	}
-	id := 0
+	id := ""
 	if fs.NArg() == 1 {
 		n, err := parseID(fs.Arg(0))
 		if err != nil {
@@ -67,7 +67,7 @@ func runTUI(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	if id != 0 {
+	if id != "" {
 		if _, err := st.Find(id); err != nil {
 			return err
 		}

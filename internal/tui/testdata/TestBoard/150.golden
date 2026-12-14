@@ -1,12 +1,12 @@
-◆ backlog  demo                                                                                                  view board  sort priority, id  ● live
+◆ backlog  demo                                                                                                 view board  sort priority, age  ● live
  ◌ new                      2 │ ○ todo                    2 │ ◐ doing                   1 │ ● done                    1 │ ⊘ declined                1
 ──────────────────────────────│─────────────────────────────│─────────────────────────────│─────────────────────────────│─────────────────────────────
-›#3                    ▲ high │ #1                   ▲ high │ #4                 ● medium │ #6                 ● medium │ #5                    ▽ low
+›#t0003                ▲ high │ #t0001               ▲ high │ #t0004             ● medium │ #t0006             ● medium │ #t0005                ▽ low
   Origin header not checked   │  Watcher misses renames on  │  Board columns overflow at  │  Add a version command      │  Flaky end-to-end serve
   on PATCH                    │  Windows                    │  80 columns                 │                             │  test
   #webui #security            │  #tui #store         @anton │  #tui               @claude │                             │
                               │                             │                             │                             │
- #2                  ● medium │ #7                    ▽ low │                             │                             │
+ #t0002              ● medium │ #t0007                ▽ low │                             │                             │
   Filter drops tasks with     │  Release notes for the TUI  │                             │                             │
   uppercase tags              │                             │                             │                             │
   #webui                      │                             │                             │                             │

@@ -128,15 +128,15 @@ func (t *Task) readID(root *yaml.Node, name string) {
 	if !ok || n.Kind != yaml.ScalarNode || n.Value == "" || n.Tag == "!!null" {
 		if id, ok := IDFromFileName(name); ok {
 			t.ID = id
-			t.issue(SeverityError, true, "id is missing; recovered %d from the file name", id)
+			t.issue(SeverityError, true, "id is missing; recovered %s from the file name", id)
 		} else {
 			t.issue(SeverityError, false, "id is missing and cannot be recovered from the file name")
 		}
 		return
 	}
-	id, err := strconv.Atoi(n.Value)
-	if err != nil || id <= 0 {
-		t.issue(SeverityError, false, "id must be a positive integer, found %q", n.Value)
+	id, ok := NormalizeID(n.Value)
+	if !ok {
+		t.issue(SeverityError, false, "id %q is not a task identifier", n.Value)
 		if recovered, ok := IDFromFileName(name); ok {
 			t.ID = recovered
 		}
@@ -339,7 +339,7 @@ func (t *Task) readLinks(root *yaml.Node) {
 		var (
 			typ      string
 			hasType  bool
-			id       int
+			id       string
 			hasID    bool
 			idScalar string
 		)
@@ -352,8 +352,7 @@ func (t *Task) readLinks(root *yaml.Node) {
 				hasType = true
 			case "id":
 				idScalar = val.Value
-				v, err := strconv.Atoi(val.Value)
-				if err == nil {
+				if v, ok := NormalizeID(val.Value); ok {
 					id = v
 					hasID = true
 				}
@@ -366,7 +365,7 @@ func (t *Task) readLinks(root *yaml.Node) {
 			continue
 		}
 		if !hasID {
-			t.issue(SeverityError, false, "links entry %q has an id that is not a positive integer, found %q", typ, idScalar)
+			t.issue(SeverityError, false, "links entry %q has an id that is not a task identifier, found %q", typ, idScalar)
 			continue
 		}
 		if !ValidLinkType(typ) {
@@ -377,17 +376,13 @@ func (t *Task) readLinks(root *yaml.Node) {
 			t.issue(SeverityError, false, "%s", msg)
 			continue
 		}
-		if id == t.ID && t.ID > 0 {
-			t.issue(SeverityError, false, "links to itself (%s:%d)", typ, id)
-			continue
-		}
-		if id <= 0 {
-			t.issue(SeverityError, false, "links entry %q has a non-positive id %d", typ, id)
+		if id == t.ID && t.ID != "" {
+			t.issue(SeverityError, false, "links to itself (%s:%s)", typ, id)
 			continue
 		}
 		l := Link{Type: typ, ID: id}
 		if seen[l] {
-			t.issue(SeverityWarning, true, "links lists %s:%d more than once", typ, id)
+			t.issue(SeverityWarning, true, "links lists %s:%s more than once", typ, id)
 			continue
 		}
 		seen[l] = true
@@ -430,6 +425,13 @@ func (t *Task) readMetadata(root *yaml.Node) {
 			t.readSource(val)
 		case "refs":
 			t.readRefs(val)
+		case MetaLegacyID:
+			id, ok := NormalizeID(val.Value)
+			if !ok || !IsLegacyID(id) {
+				t.issue(SeverityError, false, "metadata.%s must be a positive integer, found %q", MetaLegacyID, val.Value)
+				continue
+			}
+			t.Meta.LegacyID = id
 		default:
 			msg := fmt.Sprintf("metadata.%s is not a permitted key", key)
 			if s, ok := nearest(key, MetadataKeys); ok {

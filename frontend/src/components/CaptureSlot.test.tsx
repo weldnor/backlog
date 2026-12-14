@@ -16,7 +16,7 @@ vi.mock("../api", async () => {
   return { ...actual, createTaskWithStatus, deleteTask };
 });
 
-function task(over: Partial<TaskView> & { id: number; title: string }): TaskView {
+function task(over: Partial<TaskView> & { id: string; title: string }): TaskView {
   return {
     status: "todo",
     priority: "medium",
@@ -38,7 +38,7 @@ function task(over: Partial<TaskView> & { id: number; title: string }): TaskView
 }
 
 const all = [
-  task({ id: 11, title: "Existing task", status: "todo", tags: ["ui", "urgent"] }),
+  task({ id: "11", title: "Existing task", status: "todo", tags: ["ui", "urgent"] }),
 ];
 
 function setup() {
@@ -69,7 +69,7 @@ afterEach(cleanup);
 describe("CaptureSlot / CaptureDraft", () => {
   it("opens the draft from the rest slot and creates from tokens in the column's status", async () => {
     const user = userEvent.setup();
-    createTaskWithStatus.mockResolvedValue(task({ id: 20, title: "Drop zone highlight", status: "doing" }));
+    createTaskWithStatus.mockResolvedValue(task({ id: "20", title: "Drop zone highlight", status: "doing" }));
     const { onCreated, showToast } = setup();
 
     await user.click(screen.getByRole("button", { name: "+ Add new task" }));
@@ -95,7 +95,7 @@ describe("CaptureSlot / CaptureDraft", () => {
 
   it("defaults to the column's own status when no >status token is given", async () => {
     const user = userEvent.setup();
-    createTaskWithStatus.mockResolvedValue(task({ id: 21, title: "Add fuzzy search", status: "todo" }));
+    createTaskWithStatus.mockResolvedValue(task({ id: "21", title: "Add fuzzy search", status: "todo" }));
     setup();
 
     await user.click(screen.getByRole("button", { name: "+ Add new task" }));
@@ -185,9 +185,9 @@ describe("CaptureSlot / CaptureDraft", () => {
     expect(screen.getByText(/Looks like an existing task/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Open" }));
-    expect(onOpen).toHaveBeenCalledWith(11);
+    expect(onOpen).toHaveBeenCalledWith("11");
 
-    createTaskWithStatus.mockResolvedValue(task({ id: 30, title: "existing TASK", status: "todo" }));
+    createTaskWithStatus.mockResolvedValue(task({ id: "30", title: "existing TASK", status: "todo" }));
     await user.click(screen.getByRole("button", { name: "Create anyway" }));
     expect(createTaskWithStatus).toHaveBeenCalled();
   });
@@ -205,7 +205,7 @@ describe("CaptureSlot / CaptureDraft", () => {
     expect(await screen.findByText("boom")).toBeInTheDocument();
     expect(input).toHaveValue("Retry me");
 
-    createTaskWithStatus.mockResolvedValueOnce(task({ id: 40, title: "Retry me", status: "todo" }));
+    createTaskWithStatus.mockResolvedValueOnce(task({ id: "40", title: "Retry me", status: "todo" }));
     await user.click(screen.getByRole("button", { name: "Retry" }));
 
     expect(createTaskWithStatus).toHaveBeenCalledTimes(2);
@@ -231,8 +231,8 @@ describe("CaptureSlot / CaptureDraft", () => {
 
   it("Undo deletes the created task and restores the line into the draft", async () => {
     const user = userEvent.setup();
-    createTaskWithStatus.mockResolvedValue(task({ id: 50, title: "Undo me", status: "todo" }));
-    deleteTask.mockResolvedValue(task({ id: 50, title: "Undo me", status: "todo" }));
+    createTaskWithStatus.mockResolvedValue(task({ id: "50", title: "Undo me", status: "todo" }));
+    deleteTask.mockResolvedValue(task({ id: "50", title: "Undo me", status: "todo" }));
     const { onCreated, showToast } = setup();
 
     await user.click(screen.getByRole("button", { name: "+ Add new task" }));
@@ -247,14 +247,14 @@ describe("CaptureSlot / CaptureDraft", () => {
       undo.onClick();
     });
 
-    expect(deleteTask).toHaveBeenCalledWith(50);
+    expect(deleteTask).toHaveBeenCalledWith("50");
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledTimes(2));
     expect(screen.getByPlaceholderText(/Title, #tag/)).toHaveValue("Undo me");
   });
   it("Undo restores the line even after the draft was closed", async () => {
     const user = userEvent.setup();
-    createTaskWithStatus.mockResolvedValue(task({ id: 51, title: "Closed then undone", status: "todo" }));
-    deleteTask.mockResolvedValue(task({ id: 51, title: "Closed then undone", status: "todo" }));
+    createTaskWithStatus.mockResolvedValue(task({ id: "51", title: "Closed then undone", status: "todo" }));
+    deleteTask.mockResolvedValue(task({ id: "51", title: "Closed then undone", status: "todo" }));
     const { showToast } = setup();
 
     await user.click(screen.getByRole("button", { name: "+ Add new task" }));
@@ -270,7 +270,7 @@ describe("CaptureSlot / CaptureDraft", () => {
       undo.onClick();
     });
 
-    expect(deleteTask).toHaveBeenCalledWith(51);
+    expect(deleteTask).toHaveBeenCalledWith("51");
     expect(screen.getByPlaceholderText(/Title, #tag/)).toHaveValue("Closed then undone !high");
   });
 });

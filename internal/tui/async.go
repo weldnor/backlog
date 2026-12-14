@@ -19,7 +19,7 @@ import (
 // and whatever the hooks printed while it ran.
 type opDoneMsg struct {
 	kind string // what the call was, for routing the result
-	id   int
+	id   string
 	desc string // the toast on success
 	t    *task.Task
 	err  error
@@ -28,7 +28,7 @@ type opDoneMsg struct {
 
 // do runs f off the update loop with a buffer of its own as the diagnostics
 // writer, so hook output can neither reach the terminal nor block keys.
-func (m *Model) do(kind string, id int, desc string, f func(diag io.Writer) (*task.Task, error)) tea.Cmd {
+func (m *Model) do(kind string, id string, desc string, f func(diag io.Writer) (*task.Task, error)) tea.Cmd {
 	m.pending++
 	return func() tea.Msg {
 		var buf bytes.Buffer
@@ -66,7 +66,7 @@ func (m *Model) opDone(msg opDoneMsg) tea.Cmd {
 			m.editErr.msg = refusal(msg.err, out)
 			m.overlay = modeEditErr
 		case errors.Is(msg.err, ops.ErrNoSuchTask):
-			m.notify(toastErr, m.g.fail+" task "+itoa(msg.id)+" no longer exists")
+			m.notify(toastErr, m.g.fail+" task "+msg.id+" no longer exists")
 			m.reload(false)
 		default:
 			m.notify(toastErr, m.g.fail+" "+refusal(msg.err, out))
@@ -140,7 +140,7 @@ func (m *Model) setStatus(t *task.Task, status string) tea.Cmd {
 		return nil
 	}
 	id := t.ID
-	return m.do("set", id, "#"+itoa(id)+" "+m.g.arrow+" "+status, func(diag io.Writer) (*task.Task, error) {
+	return m.do("set", id, "#"+id+" "+m.g.arrow+" "+status, func(diag io.Writer) (*task.Task, error) {
 		return ops.SetStatus(m.st, diag, id, status)
 	})
 }
@@ -163,7 +163,7 @@ func (m *Model) priorityAction(act action) tea.Cmd {
 		return nil
 	}
 	id := t.ID
-	return m.do("set", id, "#"+itoa(id)+" priority "+p, func(diag io.Writer) (*task.Task, error) {
+	return m.do("set", id, "#"+id+" priority "+p, func(diag io.Writer) (*task.Task, error) {
 		return ops.SetPriority(m.st, diag, id, p)
 	})
 }
@@ -226,7 +226,7 @@ func (m *Model) declineAction(act action) tea.Cmd {
 	if t := m.find(id); t != nil && t.Status == task.StatusDeclined {
 		already = true
 	}
-	return m.do("set", id, "#"+itoa(id)+" "+m.g.arrow+" declined", func(diag io.Writer) (*task.Task, error) {
+	return m.do("set", id, "#"+id+" "+m.g.arrow+" declined", func(diag io.Writer) (*task.Task, error) {
 		if already {
 			return ops.ReviseReason(m.st, diag, id, reason)
 		}
@@ -264,7 +264,7 @@ func (m *Model) blockedAction(act action) tea.Cmd {
 		m.overlay, m.blocked = "", nil
 		id, other := b.err.Task.ID, b.blocker().ID
 		link := task.Link{Type: task.LinkBlockedBy, ID: other}
-		return m.do("link", id, "#"+itoa(id)+" no longer blocked by #"+itoa(other), func(diag io.Writer) (*task.Task, error) {
+		return m.do("link", id, "#"+id+" no longer blocked by #"+other, func(diag io.Writer) (*task.Task, error) {
 			return ops.LinkRemove(m.st, diag, id, link)
 		})
 	}
@@ -273,10 +273,10 @@ func (m *Model) blockedAction(act action) tea.Cmd {
 }
 
 // goTo selects task id, clearing whatever would hide it.
-func (m *Model) goTo(id int) {
+func (m *Model) goTo(id string) {
 	t := m.find(id)
 	if t == nil {
-		m.notify(toastErr, "task "+itoa(id)+" no longer exists")
+		m.notify(toastErr, "task "+id+" no longer exists")
 		return
 	}
 	if m.sideStatus != "" && m.sideStatus != t.Status {
@@ -301,7 +301,7 @@ func (m *Model) confirmAction(act action) tea.Cmd {
 		return nil
 	}
 	id := m.confirmID
-	return m.do("rm", id, "deleted #"+itoa(id), func(diag io.Writer) (*task.Task, error) {
+	return m.do("rm", id, "deleted #"+id, func(diag io.Writer) (*task.Task, error) {
 		return ops.Remove(m.st, diag, id)
 	})
 }
@@ -327,7 +327,7 @@ func (m *Model) inputAction(act action) tea.Cmd {
 		return nil
 	}
 	id, value := m.inputID, strings.TrimSpace(m.input.Value())
-	ref := "#" + itoa(id)
+	ref := "#" + id
 	switch m.inputOp {
 	case "rename":
 		return m.do("edit", id, ref+" renamed", func(diag io.Writer) (*task.Task, error) {
@@ -353,11 +353,11 @@ func (m *Model) inputAction(act action) tea.Cmd {
 			return nil
 		}
 		if remove {
-			return m.do("link", id, ref+" "+link.Type+" #"+itoa(link.ID)+" removed", func(diag io.Writer) (*task.Task, error) {
+			return m.do("link", id, ref+" "+link.Type+" #"+link.ID+" removed", func(diag io.Writer) (*task.Task, error) {
 				return ops.LinkRemove(m.st, diag, id, link)
 			})
 		}
-		return m.do("link", id, ref+" "+link.Type+" #"+itoa(link.ID), func(diag io.Writer) (*task.Task, error) {
+		return m.do("link", id, ref+" "+link.Type+" #"+link.ID, func(diag io.Writer) (*task.Task, error) {
 			return ops.LinkAdd(m.st, diag, id, link)
 		})
 	}
@@ -398,8 +398,8 @@ func parseLink(s string) (task.Link, bool, error) {
 	if !task.ValidLinkType(typ) {
 		return task.Link{}, false, errors.New("unknown link type " + strconv.Quote(typ) + ", expected one of " + strings.Join(task.LinkTypes, ", "))
 	}
-	id, err := strconv.Atoi(strings.TrimPrefix(f[0], "#"))
-	if err != nil || id <= 0 {
+	id, ok := task.NormalizeID(strings.TrimPrefix(f[0], "#"))
+	if !ok {
 		return task.Link{}, false, errors.New(strconv.Quote(f[0]) + " is not a task identifier")
 	}
 	return task.Link{Type: typ, ID: id}, remove, nil

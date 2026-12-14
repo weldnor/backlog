@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/weldnor/backlog/internal/task"
 	"strings"
 
 	"github.com/weldnor/backlog/internal/search"
@@ -60,7 +61,7 @@ func runSearch(env Env, args []string) error {
 		return nil
 	}
 	for _, r := range results {
-		fmt.Fprintf(env.Stdout, "%03d  %-8s  %s\n", r.Task.ID, r.Task.Status, r.Task.Title)
+		fmt.Fprintf(env.Stdout, "%-5s  %-8s  %s\n", task.DisplayID(r.Task.ID), r.Task.Status, r.Task.Title)
 		for _, m := range r.Matches {
 			fmt.Fprintf(env.Stdout, "       %s: %s\n", m.Field, m.Context)
 		}

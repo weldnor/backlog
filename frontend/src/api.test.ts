@@ -21,7 +21,7 @@ function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
   const method = init?.method ?? "GET";
   const sent = init?.body ? JSON.parse(String(init.body)) : undefined;
   calls.push({ method, url, body: sent });
-  const created = { id: 7, status: "new", ...body } as unknown as TaskView;
+  const created = { id: "7", status: "new", ...body } as unknown as TaskView;
   const respond = (payload: unknown, status = 200) =>
     Promise.resolve({
       ok: status < 300,
@@ -75,6 +75,6 @@ describe("createTaskWithStatus", () => {
     expect(err).toBeInstanceOf(CreateStatusError);
     expect(err.message).toBe("hook refused");
     expect(err.status).toBe(409);
-    expect(err.task.id).toBe(7);
+    expect(err.task.id).toBe("7");
   });
 });

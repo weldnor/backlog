@@ -20,7 +20,7 @@ The CLI SHALL locate the backlog by searching for a `.backlog/` directory in the
 - **THEN** the CLI operates on the nearest `.backlog/` directory
 
 ### Requirement: Per-status task folders
-A backlog SHALL keep its tasks under `.backlog/tasks/`, in one folder per status: `.backlog/tasks/new/`, `.backlog/tasks/todo/`, `.backlog/tasks/doing/`, `.backlog/tasks/done/` and `.backlog/tasks/declined/`. A task file SHALL live in the folder named for the status its frontmatter declares; the frontmatter remains the source of truth for the status, and the folder mirrors it. A change of a task's status SHALL move its file into the folder for the new status, and the file SHALL never be present in two folders at once once the command completes. The CLI SHALL NOT require or read any configuration file. A status folder that does not exist (for example, an empty one not carried by version control) SHALL be treated as empty and created when a task is first written to it.
+A backlog SHALL keep its tasks under `.backlog/tasks/`, in one folder per status: `.backlog/tasks/new/`, `.backlog/tasks/todo/`, `.backlog/tasks/doing/`, `.backlog/tasks/done/` and `.backlog/tasks/declined/`. A task file SHALL live in the folder named for the status its frontmatter declares; the frontmatter remains the source of truth for the status, and the folder mirrors it. A change of a task's status SHALL move its file into the folder for the new status, and the file SHALL never be present in two folders at once once the command completes. The CLI SHALL NOT require a configuration file to operate; the repository config file (see "Repository format version") records only the backlog's format. A status folder that does not exist (for example, an empty one not carried by version control) SHALL be treated as empty and created when a task is first written to it.
 
 #### Scenario: A fresh backlog has a folder per status
 - **WHEN** `backlog init` is run in a project with no backlog
@@ -128,7 +128,7 @@ A task file that carries no `priority` field SHALL be read as though it declared
 - **THEN** the written file still declares its original `reason`
 
 ### Requirement: Tool-owned metadata block
-Task frontmatter SHALL contain a `metadata` mapping holding fields recorded by the tool rather than authored by hand: `schema` (format version), `created` (RFC 3339 timestamp), `author` (`agent` or `human`), `source` (a mapping with optional `files`, `branch` and `commit`), and `refs` (a possibly empty list of free-form strings). The set of keys permitted under `metadata` SHALL be closed.
+Task frontmatter SHALL contain a `metadata` mapping holding fields recorded by the tool rather than authored by hand: `schema` (format version), `created` (RFC 3339 timestamp), `author` (`agent` or `human`), `source` (a mapping with optional `files`, `branch` and `commit`), `refs` (a possibly empty list of free-form strings), and, on a task that `backlog migrate` gave a random identifier, `legacy-id` (the sequential number it carried before). The set of keys permitted under `metadata` SHALL be closed.
 
 #### Scenario: Recording where a finding was made
 - **WHEN** a task is created with file references supplied
@@ -138,6 +138,10 @@ Task frontmatter SHALL contain a `metadata` mapping holding fields recorded by t
 - **WHEN** a free-form reference string is attached to a task
 - **THEN** it is appended to `metadata.refs` and the CLI makes no attempt to interpret or resolve it
 
+#### Scenario: A migrated task remembers its number
+- **WHEN** `backlog migrate` gives task 7 a random identifier
+- **THEN** its file records `legacy-id: 7` under `metadata`
+
 ### Requirement: No stored modification time
 Task files SHALL NOT store a last-modified timestamp. Modification history is supplied by version control.
 
@@ -146,19 +150,33 @@ Task files SHALL NOT store a last-modified timestamp. Modification history is su
 - **THEN** the resulting file diff contains only the changed description and no timestamp change
 
 ### Requirement: Identifier allocation and file naming
-Each task SHALL have an identifier unique within the backlog, allocated as the lowest positive integer not already in use anywhere in the task tree, across every status folder and any file still in the old flat layout. A task file SHALL be named `<id>-<slug>.md`, where `<id>` is the identifier zero-padded to at least three digits and `<slug>` is a kebab-case reduction of the title. Concurrent creation SHALL NOT produce two tasks with the same identifier.
+Each task SHALL have an identifier unique within the backlog. A new task's identifier SHALL be five characters drawn at random: a lower-case letter followed by four characters from Crockford's base32 alphabet in lower case (`0`-`9` and `a`-`z` without `i`, `l`, `o` and `u`), drawn again if it is already in use anywhere in the task tree, across every status folder and any file still in the old flat layout. Identifiers SHALL NOT be allocated from a counter, so that tasks created on parallel version-control branches do not receive the same identifier. A task file SHALL be named `<id>-<slug>.md`, where `<slug>` is a kebab-case reduction of the title. Concurrent creation SHALL NOT produce two tasks with the same identifier.
+
+A legacy identifier - a positive integer, from a backlog written before random identifiers - SHALL still be read and written, with its file named as before, zero-padded to at least three digits. Wherever an identifier is accepted as input, a legacy one SHALL be accepted with or without its zero padding, and every identifier SHALL be matched case-insensitively. An identifier that names no task but equals the `legacy-id` of a migrated task SHALL find that task.
 
 #### Scenario: First task in an empty backlog
 - **WHEN** a task is created in a backlog with no existing tasks
-- **THEN** it receives identifier 1 and is stored as `001-<slug>.md`
+- **THEN** it receives a random identifier such as `k7f3a` and is stored as `k7f3a-<slug>.md`
 
-#### Scenario: Identifier reuse after deletion
-- **WHEN** a task is created in a backlog whose highest identifier is 9 and whose identifier 4 is unused
-- **THEN** the new task receives identifier 4
+#### Scenario: Two branches capture a task each
+- **WHEN** a task is created on each of two branches cut from the same commit, and the branches are merged
+- **THEN** the two tasks carry different identifiers and the merged backlog validates
+
+#### Scenario: A drawn identifier is already taken
+- **WHEN** the identifier drawn for a new task is already used by a task in any status folder
+- **THEN** another one is drawn
 
 #### Scenario: Two tasks created at the same moment
 - **WHEN** two processes create a task simultaneously in the same backlog
 - **THEN** each task receives a distinct identifier and neither creation overwrites the other
+
+#### Scenario: A legacy task is still found
+- **WHEN** `backlog show 007` or `backlog show 7` is run in a backlog with a task numbered 7
+- **THEN** that task is shown
+
+#### Scenario: A migrated task is found by its old number
+- **WHEN** `backlog show 7` is run after `backlog migrate` gave task 7 a random identifier
+- **THEN** the migrated task is shown
 
 ### Requirement: Durable writes
 Any command that modifies a task SHALL leave the store in a consistent state: a task file is never observed partially written, and a failure during a write SHALL NOT destroy the previous content.
@@ -166,3 +184,14 @@ Any command that modifies a task SHALL leave the store in a consistent state: a 
 #### Scenario: Process interrupted mid-write
 - **WHEN** the process is terminated while writing a task file
 - **THEN** the task file on disk is either the complete previous version or the complete new version
+
+### Requirement: Repository format version
+A backlog SHALL record its format as `version` in `.backlog/config.yaml`. A backlog without that file SHALL be read as version 1, the format in which tasks are numbered sequentially; the current version is 2, in which they carry random identifiers. A key in the file that the running build does not know SHALL be ignored. Every command that opens the backlog, other than `init`, `validate` and `migrate`, SHALL print a warning to standard error naming `backlog migrate` while the version is older than the current one or any task still carries a legacy identifier, and a different warning when the version is newer than the build understands. The warning SHALL NOT change the exit status or anything written to standard output. No command other than `migrate` SHALL change the version or migrate tasks.
+
+#### Scenario: A backlog written by an older version
+- **WHEN** `backlog list` is run on a backlog with no config file whose tasks are numbered
+- **THEN** every task is listed, and standard error carries a warning naming `backlog migrate`
+
+#### Scenario: A task merged from a branch older than the migration
+- **WHEN** a backlog at version 2 contains a task with a legacy identifier
+- **THEN** commands warn that tasks still carry a sequential number and name `backlog migrate`

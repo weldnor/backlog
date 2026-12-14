@@ -1,5 +1,5 @@
 ---
-id: 1
+id: hvev3
 title: TUI mode
 priority: medium
 tags: []
@@ -12,5 +12,6 @@ metadata:
     branch: main
     commit: 42ade6e7cb1cd0d814f24d730fe7ad6184f22dc2
   refs: []
+  legacy-id: 1
 ---
 Добавить интерактивный TUI-режим для просмотра и управления беклогом.

@@ -16,8 +16,10 @@ export const BOARD_EMPTY_NOTE: Record<string, string> = {
     "Always in scope for search — a duplicate must not hide behind a filter.",
 };
 
-export function padId(id: number): string {
-  return String(id).padStart(3, "0");
+// padId renders an identifier the way the CLI does: a legacy sequential
+// number zero-padded to three digits, a random identifier as it is.
+export function padId(id: string): string {
+  return /^\d+$/.test(id) ? id.padStart(3, "0") : id;
 }
 
 // Display names for statuses and priorities, as the mockups spell them.

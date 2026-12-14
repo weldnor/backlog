@@ -7,7 +7,7 @@ import { ListView } from "./ListView";
 
 afterEach(cleanup);
 
-function task(over: Partial<TaskView> & { id: number; title: string }): TaskView {
+function task(over: Partial<TaskView> & { id: string; title: string }): TaskView {
   return {
     status: "todo",
     priority: "medium",
@@ -32,7 +32,7 @@ describe("ListView", () => {
   it("shows a padded id, title and status for each task", () => {
     render(
       <ListView
-        tasks={[task({ id: 7, title: "Add fuzzy search", status: "doing" })]}
+        tasks={[task({ id: "7", title: "Add fuzzy search", status: "doing" })]}
         openId={null}
         onOpen={vi.fn()}
       />,
@@ -47,15 +47,15 @@ describe("ListView", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     render(
-      <ListView tasks={[task({ id: 7, title: "Add fuzzy search" })]} openId={null} onOpen={onOpen} />,
+      <ListView tasks={[task({ id: "7", title: "Add fuzzy search" })]} openId={null} onOpen={onOpen} />,
     );
 
     await user.click(screen.getByRole("button", { name: /Add fuzzy search/ }));
-    expect(onOpen).toHaveBeenCalledWith(7);
+    expect(onOpen).toHaveBeenCalledWith("7");
 
     onOpen.mockClear();
     screen.getByRole("button", { name: /Add fuzzy search/ }).focus();
     await user.keyboard("{Enter}");
-    expect(onOpen).toHaveBeenCalledWith(7);
+    expect(onOpen).toHaveBeenCalledWith("7");
   });
 });

@@ -66,9 +66,9 @@ func (m *Model) renderHeader() string {
 	if m.view == modeBoard {
 		view = "board"
 	}
-	sortBy := "priority, id"
-	if m.sortByID {
-		sortBy = "id"
+	sortBy := "priority, age"
+	if m.sortByAge {
+		sortBy = "age"
 	}
 	right := sMuted.Render("view ") + sText.Render(view) + sMuted.Render("  sort ") + sText.Render(sortBy)
 	if m.pending > 0 {
@@ -239,7 +239,7 @@ func (m *Model) renderList(x, w, h int) []string {
 	head := " " + sAccent.Render("/") + " " + sMuted.Render("filter: ") + sText.Render(filterLabel)
 	head = fit(head, w-width(count)-2, m.g.ellipsis) + sMuted.Render(count) + "  "
 
-	idW, pW, tagW, whoW, ageW := 4, width(m.g.priorityGlyph(task.PriorityHigh)), 18, 9, 5
+	idW, pW, tagW, whoW, ageW := task.IDLength, width(m.g.priorityGlyph(task.PriorityHigh)), 18, 9, 5
 	if w < 90 {
 		tagW, whoW = 12, 7
 	}
@@ -338,7 +338,7 @@ func (m *Model) renderRow(t *task.Task, w, idW, pW, titleW, tagW, whoW, ageW int
 	}
 	who := t.Assignee
 	line := sAccent.Render(cursor) + " " +
-		sMuted.Render(fitRight(itoa(t.ID), idW)) + " " +
+		sMuted.Render(fitRight(t.ID, idW)) + " " +
 		priorityStyle(t.Priority).Render(fit(m.g.priorityGlyph(t.Priority), pW, "")) + " " +
 		fit(highlight(title, m.q.Text, titleStyle), titleW, m.g.ellipsis) + " " +
 		sMuted.Render(fit(strings.Join(tags, " "), tagW, m.g.ellipsis)) + " " +
@@ -391,7 +391,7 @@ func (m *Model) taskLines(t *task.Task, w int) []string {
 		}
 		return out
 	}
-	head := " " + sMuted.Render("#"+itoa(t.ID)+" "+m.g.info+" ") +
+	head := " " + sMuted.Render("#"+t.ID+" "+m.g.info+" ") +
 		statusStyle(t.Status).Render(m.g.statusGlyph(t.Status)+" "+t.Status) + sMuted.Render(" "+m.g.info+" ") +
 		priorityStyle(t.Priority).Render(m.g.priorityGlyph(t.Priority)+" "+t.Priority)
 	lines := []string{"", head, ""}
@@ -423,7 +423,7 @@ func (m *Model) taskLines(t *task.Task, w int) []string {
 	}
 	links := make([]string, len(t.Links))
 	for i, l := range t.Links {
-		links[i] = l.Type + " " + m.g.arrow + " #" + itoa(l.ID)
+		links[i] = l.Type + " " + m.g.arrow + " #" + l.ID
 	}
 	assignee := t.Assignee
 	if assignee == "" {
@@ -576,8 +576,12 @@ func (m *Model) renderCard(t *task.Task, w int, selected bool) []string {
 	if selected {
 		cursor = m.g.cursor
 	}
-	top := sAccent.Render(cursor) + sMuted.Render("#"+itoa(t.ID))
+	top := sAccent.Render(cursor) + sMuted.Render("#"+t.ID)
 	prio := priorityStyle(t.Priority).Render(m.g.priorityGlyph(t.Priority) + " " + t.Priority)
+	if width(top)+1+width(prio)+1 > w {
+		// A narrow card keeps the whole identifier and drops the word.
+		prio = priorityStyle(t.Priority).Render(m.g.priorityGlyph(t.Priority))
+	}
 	top = fit(top, w-width(prio)-1, m.g.ellipsis) + prio + " "
 	titleStyle := sText
 	if task.IsTerminal(t.Status) {

@@ -5,15 +5,15 @@ Covers the commands that create a backlog and move tasks through their lifecycle
 ## Requirements
 
 ### Requirement: Initialising a backlog
-The CLI SHALL provide an `init` command that creates the backlog directory structure in the current directory. Running `init` in a directory that already has a backlog SHALL NOT destroy existing tasks.
+The CLI SHALL provide an `init` command that creates the backlog directory structure in the current directory. Running `init` in a directory that already has a backlog SHALL NOT destroy existing tasks. `init` SHALL write `.backlog/config.yaml` at the current format version when the file is absent and the backlog holds no task files, and SHALL NOT write it over a backlog that already holds tasks, which predates the file and is upgraded by `migrate`.
 
 #### Scenario: Initialising a fresh project
 - **WHEN** `backlog init` is run in a project with no backlog
-- **THEN** the task directory and a folder for each status are created, and the command reports where the backlog was created
+- **THEN** the task directory, a folder for each status and the config file at the current version are created, and the command reports where the backlog was created
 
 #### Scenario: Re-running init
 - **WHEN** `backlog init` is run in a project that already has a backlog containing tasks
-- **THEN** all existing tasks are left untouched, including any still in the old flat layout
+- **THEN** all existing tasks are left untouched, including any still in the old flat layout, and no config file is written if there was none
 
 ### Requirement: Recording a task
 The CLI SHALL provide an `add` command that creates a task from a required title, with optional description, tags, priority and source file references. The command SHALL complete in a single invocation without prompting for input. When no priority is supplied the task SHALL be created with priority `medium`.
@@ -39,7 +39,7 @@ The CLI SHALL provide an `add` command that creates a task from a required title
 - **THEN** the command completes without waiting for input
 
 ### Requirement: Listing tasks by status
-The CLI SHALL provide a `list` command that, invoked with no subcommand, shows tasks in every status. Four subcommands — `todo`, `doing`, `done`, `declined` — SHALL each narrow the listing to tasks in that one status. There SHALL be no flag for selecting status. The command SHALL support filtering by tag and by priority, applied equally to the bare command and to each subcommand. A priority filter MAY be given more than once, in which case a task matches when its priority is any of those given; the tag, priority and subcommand selectors combine so that a task is shown only when it satisfies all of them. Results SHALL be ordered deterministically by descending priority, and by ascending identifier among tasks of equal priority. Human-readable output SHALL additionally group the results by status in the order `todo`, `doing`, `done`, `declined`, preserving that order within each group; machine-readable output SHALL present them as a single sequence in that order.
+The CLI SHALL provide a `list` command that, invoked with no subcommand, shows tasks in every status. Four subcommands — `todo`, `doing`, `done`, `declined` — SHALL each narrow the listing to tasks in that one status. There SHALL be no flag for selecting status. The command SHALL support filtering by tag and by priority, applied equally to the bare command and to each subcommand. A priority filter MAY be given more than once, in which case a task matches when its priority is any of those given; the tag, priority and subcommand selectors combine so that a task is shown only when it satisfies all of them. Results SHALL be ordered deterministically by descending priority, and oldest first by `metadata.created` among tasks of equal priority, the identifier breaking ties. Human-readable output SHALL additionally group the results by status in the order `todo`, `doing`, `done`, `declined`, preserving that order within each group; machine-readable output SHALL present them as a single sequence in that order.
 
 #### Scenario: Default listing shows every status
 - **WHEN** `backlog list` is run in a backlog containing tasks in every status
@@ -83,7 +83,7 @@ The CLI SHALL provide a `list` command that, invoked with no subcommand, shows t
 
 #### Scenario: Order within a status group
 - **WHEN** a status group contains tasks of mixed priority
-- **THEN** they are shown highest priority first, and in ascending identifier order among tasks of equal priority
+- **THEN** they are shown highest priority first, and oldest first among tasks of equal priority
 
 #### Scenario: Declined tasks keep their priority
 - **WHEN** a backlog contains a declined task whose priority is `high`
@@ -91,7 +91,7 @@ The CLI SHALL provide a `list` command that, invoked with no subcommand, shows t
 
 #### Scenario: Order of machine-readable results
 - **WHEN** `backlog list` is run requesting JSON in a backlog with tasks of mixed priority
-- **THEN** the tasks appear as one sequence ordered by descending priority, then by ascending identifier
+- **THEN** the tasks appear as one sequence ordered by descending priority, then oldest first
 
 #### Scenario: Nothing matches
 - **WHEN** `backlog list` is run and no task matches
@@ -115,6 +115,10 @@ The CLI SHALL provide a `show` command that displays a single task by identifier
 #### Scenario: Unknown identifier
 - **WHEN** `backlog show` is invoked with an identifier that does not exist
 - **THEN** the command exits non-zero and reports that no such task exists
+
+#### Scenario: Showing a task by its old number
+- **WHEN** `backlog show 7` is run after `backlog migrate` gave task 7 a random identifier
+- **THEN** the migrated task is displayed, together with the number it used to carry
 
 ### Requirement: Changing task status
 The CLI SHALL provide a `set` command that changes a task's status to one of `todo`, `doing`, `done` or `declined`, that changes its priority to one of `high`, `medium` or `low`, that records the reason a task was declined, and that can attach a free-form reference string to the task. Any combination SHALL be permitted in one invocation, and the command SHALL fail when none is supplied. A status change SHALL move the task file into the folder for its new status; a change that leaves the status as it is SHALL NOT move the file.
@@ -237,3 +241,18 @@ Every command that reports tasks SHALL produce human-readable output by default 
 #### Scenario: Errors stay off the data stream
 - **WHEN** a command requesting JSON fails
 - **THEN** the diagnostic message is written to standard error and the exit code is non-zero
+
+### Requirement: Migrating a backlog to the current format
+The CLI SHALL provide a `migrate` command that upgrades the backlog to the current format version. Upgrading to version 2 SHALL give every task that carries a legacy identifier a fresh random identifier, rename its file accordingly, record the old number as `metadata.legacy-id`, rewrite every link in every task that names the old number so that it names the new identifier, and write the current version to `.backlog/config.yaml`. A link naming a number that no task carries SHALL be left as it is. Text in titles and descriptions SHALL NOT be rewritten. Hooks SHALL NOT run. The command SHALL be idempotent, and SHALL also convert a task with a legacy identifier found in a backlog already at the current version, resolving its links through `legacy-id`. It SHALL refuse, writing nothing, when any task file cannot be parsed, when any number is carried or recorded as `legacy-id` by more than one task, or when the recorded version is newer than the build understands. It SHALL record the identifiers it assigns before writing any task, so that a run interrupted part way and run again completes with the same identifiers. It SHALL report each renamed task with its old and new identifier, in human-readable and machine-readable form.
+
+#### Scenario: Migrating an old backlog
+- **WHEN** `backlog migrate` is run on a backlog of tasks numbered 1 to 3, where task 3 is blocked by task 1
+- **THEN** each task gets a random identifier and a matching file name, records its old number as `legacy-id`, task 3's link names task 1's new identifier, and the config file records version 2
+
+#### Scenario: Nothing to do
+- **WHEN** `backlog migrate` is run on a backlog at the current version with no legacy identifiers
+- **THEN** nothing is written and the command reports that the backlog is up to date
+
+#### Scenario: Two tasks share a number
+- **WHEN** `backlog migrate` is run on a backlog where two task files both declare identifier 1
+- **THEN** the command exits non-zero naming both files, and no file is changed

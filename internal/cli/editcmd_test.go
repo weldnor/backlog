@@ -11,7 +11,7 @@ func TestEditChangesTitleDescriptionAndTags(t *testing.T) {
 	h.mustRun("add", "Original title", "--description", "Original body.", "--tag", "old")
 
 	var got TaskView
-	decode(t, h.mustRun("edit", "1",
+	decode(t, h.mustRun("edit", "t0001",
 		"--title", "New title",
 		"--description", "New body.",
 		"--tag", "fresh",
@@ -30,10 +30,10 @@ func TestEditChangesTitleDescriptionAndTags(t *testing.T) {
 
 	// The file was renamed to match the new title, the same as `set` does not
 	// do but a title change on disk always must.
-	if h.taskPath("new", "001-new-title.md") == "" {
+	if h.taskPath("new", "t0001-new-title.md") == "" {
 		t.Fatal("expected renamed file")
 	}
-	file := readTaskFile(t, h.taskPath("new", "001-new-title.md"))
+	file := readTaskFile(t, h.taskPath("new", "t0001-new-title.md"))
 	if !strings.Contains(file, "New body.") {
 		t.Errorf("file does not contain the new body:\n%s", file)
 	}
@@ -45,7 +45,7 @@ func TestEditPartialChangeLeavesOtherFieldsAlone(t *testing.T) {
 	h.mustRun("add", "Keep me", "--description", "Keep this.", "--tag", "keep")
 
 	var got TaskView
-	decode(t, h.mustRun("edit", "1", "--description", "Changed only this.", "--json"), &got)
+	decode(t, h.mustRun("edit", "t0001", "--description", "Changed only this.", "--json"), &got)
 
 	if got.Title != "Keep me" {
 		t.Errorf("Title changed unexpectedly: %q", got.Title)
@@ -63,7 +63,7 @@ func TestEditRequiresAtLeastOneField(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "A task")
 
-	code, _, stderr := h.run("edit", "1")
+	code, _, stderr := h.run("edit", "t0001")
 	if code != 2 {
 		t.Fatalf("exit = %d, want 2 (usage error); stderr: %s", code, stderr)
 	}
@@ -77,7 +77,7 @@ func TestEditRejectsBlankTitle(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "A task")
 
-	code, _, stderr := h.run("edit", "1", "--title", "   ")
+	code, _, stderr := h.run("edit", "t0001", "--title", "   ")
 	if code != 2 {
 		t.Fatalf("exit = %d, want 2; stderr: %s", code, stderr)
 	}
@@ -90,7 +90,7 @@ func TestEditUnknownTask(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 
-	code, _, stderr := h.run("edit", "9", "--title", "x")
+	code, _, stderr := h.run("edit", "t0009", "--title", "x")
 	if code == 0 {
 		t.Fatal("expected failure for an unknown task")
 	}

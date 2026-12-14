@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -23,6 +22,7 @@ func newTestStore(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatalf("store.Init: %v", err)
 	}
+	t.Cleanup(task.UseSequentialIDsForTest())
 	return st
 }
 
@@ -190,6 +190,26 @@ func TestRepoInfoCountsOldLayoutFiles(t *testing.T) {
 	}
 }
 
+func TestRepoInfoCountsSequentialNumbers(t *testing.T) {
+	st := newTestStore(t)
+	addTask(t, st, "random", task.StatusTodo, task.PriorityMedium, nil)
+	h := newTestMux(t, st)
+	if got := decodeBody[repoInfo](t, doJSON(t, h, http.MethodGet, "/api/repo", nil)); got.LegacyIDs != 0 {
+		t.Errorf("legacy_ids = %d, want 0", got.LegacyIDs)
+	}
+	old := "---\nid: 7\ntitle: Old\npriority: low\ntags: []\nlinks: []\n---\n"
+	if err := os.WriteFile(filepath.Join(st.StatusPath(task.StatusTodo), "007-old.md"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := decodeBody[repoInfo](t, doJSON(t, h, http.MethodGet, "/api/repo", nil)); got.LegacyIDs != 1 {
+		t.Errorf("legacy_ids = %d with one numbered task, want 1", got.LegacyIDs)
+	}
+	// An old number still reaches the task through the API.
+	if w := doJSON(t, h, http.MethodGet, "/api/tasks/007", nil); w.Code != http.StatusOK {
+		t.Errorf("GET /api/tasks/007 = %d", w.Code)
+	}
+}
+
 func TestGetTaskNotFound(t *testing.T) {
 	h := newTestMux(t, newTestStore(t))
 	w := doJSON(t, h, http.MethodGet, "/api/tasks/42", nil)
@@ -269,14 +289,14 @@ func TestCreateTaskWithLinks(t *testing.T) {
 	st := newTestStore(t)
 	target := addTask(t, st, "target", task.StatusTodo, task.PriorityMedium, nil)
 	h := newTestMux(t, st)
-	req := createRequest{Title: "source", Links: []linkJSON{{Type: task.LinkBlocks, ID: target.ID}}}
+	req := createRequest{Title: "source", Links: []linkJSON{{Type: task.LinkBlocks, ID: jsonID(target.ID)}}}
 	w := doJSON(t, h, http.MethodPost, "/api/tasks", req)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body %s", w.Code, w.Body.String())
 	}
 	got := decodeBody[taskview.TaskView](t, w)
 	if len(got.Links) != 1 || got.Links[0].Type != task.LinkBlocks || got.Links[0].ID != target.ID {
-		t.Errorf("Links = %+v, want [{%s %d}]", got.Links, task.LinkBlocks, target.ID)
+		t.Errorf("Links = %+v, want [{%s %v}]", got.Links, task.LinkBlocks, target.ID)
 	}
 }
 
@@ -284,7 +304,7 @@ func TestCreateTaskRejectsUnknownLinkType(t *testing.T) {
 	st := newTestStore(t)
 	target := addTask(t, st, "target", task.StatusTodo, task.PriorityMedium, nil)
 	h := newTestMux(t, st)
-	req := createRequest{Title: "source", Links: []linkJSON{{Type: "blockd-by", ID: target.ID}}}
+	req := createRequest{Title: "source", Links: []linkJSON{{Type: "blockd-by", ID: jsonID(target.ID)}}}
 	w := doJSON(t, h, http.MethodPost, "/api/tasks", req)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", w.Code)
@@ -318,7 +338,7 @@ func TestCreateTaskConcurrentGetsDistinctIDs(t *testing.T) {
 
 	const n = 12
 	var wg sync.WaitGroup
-	ids := make([]int, n)
+	ids := make([]string, n)
 	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func(i int) {
@@ -333,13 +353,13 @@ func TestCreateTaskConcurrentGetsDistinctIDs(t *testing.T) {
 	}
 	wg.Wait()
 
-	seen := map[int]bool{}
+	seen := map[string]bool{}
 	for _, id := range ids {
-		if id == 0 {
+		if id == "" {
 			continue
 		}
 		if seen[id] {
-			t.Fatalf("identifier %d claimed by more than one concurrent create: %v", id, ids)
+			t.Fatalf("identifier %s claimed by more than one concurrent create: %v", id, ids)
 		}
 		seen[id] = true
 	}
@@ -394,23 +414,23 @@ func TestPatchSetsAndReplacesLinks(t *testing.T) {
 	tk := addTask(t, st, "source", task.StatusTodo, task.PriorityMedium, nil)
 	h := newTestMux(t, st)
 
-	links := []linkJSON{{Type: task.LinkBlocks, ID: target.ID}}
+	links := []linkJSON{{Type: task.LinkBlocks, ID: jsonID(target.ID)}}
 	w := doJSON(t, h, http.MethodPatch, "/api/tasks/"+itoa(tk.ID), patchRequest{Links: &links})
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", w.Code, w.Body.String())
 	}
 	got := decodeBody[taskview.TaskView](t, w)
 	if len(got.Links) != 1 || got.Links[0].Type != task.LinkBlocks {
-		t.Fatalf("Links = %+v, want [{%s %d}]", got.Links, task.LinkBlocks, target.ID)
+		t.Fatalf("Links = %+v, want [{%s %v}]", got.Links, task.LinkBlocks, target.ID)
 	}
 
 	// A second PATCH replaces the list rather than appending to it — the same
 	// full-replacement semantics tags use.
-	replacement := []linkJSON{{Type: task.LinkRelated, ID: target.ID}}
+	replacement := []linkJSON{{Type: task.LinkRelated, ID: jsonID(target.ID)}}
 	w2 := doJSON(t, h, http.MethodPatch, "/api/tasks/"+itoa(tk.ID), patchRequest{Links: &replacement})
 	got2 := decodeBody[taskview.TaskView](t, w2)
 	if len(got2.Links) != 1 || got2.Links[0].Type != task.LinkRelated {
-		t.Fatalf("Links = %+v, want the list replaced with [{related %d}]", got2.Links, target.ID)
+		t.Fatalf("Links = %+v, want the list replaced with [{related %v}]", got2.Links, target.ID)
 	}
 }
 
@@ -469,7 +489,7 @@ func TestPatchRejectsSelfLink(t *testing.T) {
 	tk := addTask(t, st, "source", task.StatusTodo, task.PriorityMedium, nil)
 	h := newTestMux(t, st)
 
-	links := []linkJSON{{Type: task.LinkRelated, ID: tk.ID}}
+	links := []linkJSON{{Type: task.LinkRelated, ID: jsonID(tk.ID)}}
 	w := doJSON(t, h, http.MethodPatch, "/api/tasks/"+itoa(tk.ID), patchRequest{Links: &links})
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 self-linking, body %s", w.Code, w.Body.String())
@@ -573,20 +593,20 @@ func TestDeleteTaskRemovesFileAndReportsIt(t *testing.T) {
 	}
 	got := decodeBody[taskview.TaskView](t, w)
 	if got.ID != drop.ID || got.Title != "delete me" {
-		t.Errorf("response = %+v, want the removed task %d", got, drop.ID)
+		t.Errorf("response = %+v, want the removed task %v", got, drop.ID)
 	}
 
 	if _, err := st.Find(drop.ID); err == nil {
-		t.Errorf("task %d still in the store after delete", drop.ID)
+		t.Errorf("task %v still in the store after delete", drop.ID)
 	}
 	if _, err := st.Find(keep.ID); err != nil {
-		t.Errorf("unrelated task %d disappeared: %v", keep.ID, err)
+		t.Errorf("unrelated task %v disappeared: %v", keep.ID, err)
 	}
 
 	list := doJSON(t, h, http.MethodGet, "/api/tasks?all=1", nil)
 	for _, v := range decodeBody[[]taskview.TaskView](t, list) {
 		if v.ID == drop.ID {
-			t.Errorf("GET /api/tasks still lists the deleted task %d", drop.ID)
+			t.Errorf("GET /api/tasks still lists the deleted task %v", drop.ID)
 		}
 	}
 }
@@ -605,7 +625,7 @@ func TestDeleteUnknownTaskNotFound(t *testing.T) {
 		t.Fatalf("body = %q, want a non-empty JSON error envelope", w.Body.String())
 	}
 	if _, err := st.Find(keep.ID); err != nil {
-		t.Errorf("task %d was removed by a delete of an unknown id: %v", keep.ID, err)
+		t.Errorf("task %v was removed by a delete of an unknown id: %v", keep.ID, err)
 	}
 }
 
@@ -636,4 +656,4 @@ func TestErrorEnvelopeStatusCodes(t *testing.T) {
 	}
 }
 
-func itoa(id int) string { return strconv.Itoa(id) }
+func itoa(id string) string { return id }

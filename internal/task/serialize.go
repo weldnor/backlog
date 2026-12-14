@@ -74,7 +74,8 @@ func (t *Task) metadataPresent() bool {
 		t.Meta.Created != "" ||
 		t.Meta.Author != "" ||
 		!t.Meta.Source.Empty() ||
-		t.Meta.Refs != nil
+		t.Meta.Refs != nil ||
+		t.Meta.LegacyID != ""
 }
 
 // MarkWritten brings the in-memory task in line with what Bytes wrote: the
@@ -110,7 +111,7 @@ func (t *Task) Bytes() []byte {
 		written[key] = true
 		switch key {
 		case "id":
-			fmt.Fprintf(&b, "id: %d\n", t.ID)
+			fmt.Fprintf(&b, "id: %s\n", t.ID)
 		case "title":
 			fmt.Fprintf(&b, "title: %s\n", scalar(t.Title))
 		case "priority":
@@ -213,6 +214,9 @@ func (t *Task) writeMetadata(b *bytes.Buffer) {
 	if t.Meta.Refs != nil {
 		writeList(b, 2, "refs", t.Meta.Refs)
 	}
+	if t.Meta.LegacyID != "" {
+		fmt.Fprintf(b, "  %s: %s\n", MetaLegacyID, t.Meta.LegacyID)
+	}
 }
 
 // writeLinks renders the `links` list, one mapping per entry, in the order
@@ -224,7 +228,7 @@ func writeLinks(b *bytes.Buffer, links []Link) {
 	}
 	b.WriteString("links:\n")
 	for _, l := range links {
-		fmt.Fprintf(b, "  - type: %s\n    id: %d\n", scalar(l.Type), l.ID)
+		fmt.Fprintf(b, "  - type: %s\n    id: %s\n", scalar(l.Type), l.ID)
 	}
 }
 

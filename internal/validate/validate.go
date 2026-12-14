@@ -108,6 +108,9 @@ func check(st *store.Store, version string) ([]Finding, error) {
 	c := &collector{project: st.Project}
 
 	checkStructure(c, st)
+	if err := checkFormat(c, st); err != nil {
+		return nil, err
+	}
 	if err := checkFiles(c, st); err != nil {
 		return nil, err
 	}
@@ -139,13 +142,66 @@ func checkStructure(c *collector, st *store.Store) {
 	}
 }
 
+// checkFormat reports a backlog that still needs `backlog migrate`: one whose
+// config file records an older format version, or one that is current but
+// holds tasks numbered sequentially, which is what a branch older than the
+// migration brings with it when merged. Neither is repairable by --fix: a
+// migration rewrites every task file and is run on purpose, by its own
+// command. It also reports a legacy number recorded on more than one
+// migrated task, since an old reference to it can no longer be resolved.
+func checkFormat(c *collector, st *store.Store) error {
+	cfgPath := c.rel(st.ConfigPath())
+	cfg, err := st.ReadConfig()
+	if err != nil {
+		c.add(task.SeverityError, cfgPath, false, "%v", err)
+		return nil
+	}
+	tasks, err := st.Tasks()
+	if err != nil {
+		return err
+	}
+	legacy := 0
+	byLegacy := map[string][]string{}
+	for _, t := range tasks {
+		if task.IsLegacyID(t.ID) {
+			legacy++
+		}
+		if t.Meta.LegacyID != "" {
+			byLegacy[t.Meta.LegacyID] = append(byLegacy[t.Meta.LegacyID], c.rel(t.Path))
+		}
+	}
+	switch {
+	case cfg.Version > store.RepoVersion:
+		c.add(task.SeverityError, cfgPath, false,
+			"the backlog is format version %d, newer than this build of backlog understands (%d); upgrade backlog", cfg.Version, store.RepoVersion)
+	case cfg.Version < store.RepoVersion:
+		c.add(task.SeverityWarning, cfgPath, false,
+			"the backlog is format version %d and numbers its tasks sequentially, which clashes across branches; run 'backlog migrate' to upgrade it to %d",
+			cfg.Version, store.RepoVersion)
+	case legacy > 0:
+		c.add(task.SeverityWarning, cfgPath, false,
+			"%d task(s) carry a sequential number in a backlog that uses random identifiers; run 'backlog migrate' to convert them", legacy)
+	}
+	for num, files := range byLegacy {
+		if len(files) < 2 {
+			continue
+		}
+		sort.Strings(files)
+		for _, f := range files {
+			c.add(task.SeverityWarning, f, false,
+				"metadata.%s %s is recorded on more than one task: %s", task.MetaLegacyID, num, joinOthers(files, f))
+		}
+	}
+	return nil
+}
+
 func checkFiles(c *collector, st *store.Store) error {
 	entries, err := st.Entries()
 	if err != nil {
 		return err
 	}
 
-	byID := map[int][]string{}
+	byID := map[string][]string{}
 	for _, e := range entries {
 		rel := c.rel(e.Path)
 		if e.Err != nil {
@@ -159,10 +215,10 @@ func checkFiles(c *collector, st *store.Store) error {
 
 		nameID, hasNameID := task.IDFromFileName(e.Name)
 		switch {
-		case hasNameID && t.ID > 0 && nameID != t.ID:
+		case hasNameID && t.ID != "" && nameID != t.ID:
 			c.add(task.SeverityError, rel, false,
-				"the file name says id %d but the frontmatter says %d", nameID, t.ID)
-		case t.ID > 0 && e.Name != t.FileName():
+				"the file name says id %s but the frontmatter says %s", nameID, t.ID)
+		case t.ID != "" && e.Name != t.FileName():
 			// The identifier is the identity; the slug is allowed to drift when
 			// a title is edited by hand, and renaming is unambiguous.
 			c.add(task.SeverityWarning, rel, true,
@@ -171,16 +227,16 @@ func checkFiles(c *collector, st *store.Store) error {
 
 		checkPlacement(c, e, rel)
 
-		if t.ID > 0 {
+		if t.ID != "" {
 			byID[t.ID] = append(byID[t.ID], rel)
 		}
 	}
 
-	ids := make([]int, 0, len(byID))
+	ids := make([]string, 0, len(byID))
 	for id := range byID {
 		ids = append(ids, id)
 	}
-	sort.Ints(ids)
+	sort.Slice(ids, func(i, j int) bool { return task.CompareIDs(ids[i], ids[j]) < 0 })
 	for _, id := range ids {
 		files := byID[id]
 		if len(files) < 2 {
@@ -190,7 +246,7 @@ func checkFiles(c *collector, st *store.Store) error {
 		// not something the tool can decide — so this is never repairable.
 		for _, f := range files {
 			c.add(task.SeverityError, f, false,
-				"identifier %d is used by more than one task: %s", id, joinOthers(files, f))
+				"identifier %s is used by more than one task: %s", id, joinOthers(files, f))
 		}
 	}
 
@@ -243,7 +299,7 @@ func checkPlacement(c *collector, e store.Entry, rel string) {
 // answer; a self-link and a malformed entry are already caught there.
 // Never repairable: whether the id was mistyped or the target was removed on
 // purpose is a judgement, not something --fix can guess.
-func checkLinkTargets(c *collector, entries []store.Entry, byID map[int][]string) {
+func checkLinkTargets(c *collector, entries []store.Entry, byID map[string][]string) {
 	for _, e := range entries {
 		if e.Err != nil || e.Task == nil {
 			continue
@@ -252,7 +308,7 @@ func checkLinkTargets(c *collector, entries []store.Entry, byID map[int][]string
 		for _, l := range e.Task.Links {
 			if _, ok := byID[l.ID]; !ok {
 				c.add(task.SeverityWarning, rel, false,
-					"links to task %d (%s) which does not exist", l.ID, l.Type)
+					"links to task %s (%s) which does not exist", l.ID, l.Type)
 			}
 		}
 	}
@@ -291,9 +347,9 @@ func reciprocalType(t string) (string, bool) {
 // them. A target that does not exist at all is reported once already, by
 // checkLinkTargets, so this skips it rather than reporting it again.
 func checkLinkReciprocity(c *collector, entries []store.Entry) {
-	byID := map[int]*task.Task{}
+	byID := map[string]*task.Task{}
 	for _, e := range entries {
-		if e.Err == nil && e.Task != nil && e.Task.ID > 0 {
+		if e.Err == nil && e.Task != nil && e.Task.ID != "" {
 			byID[e.Task.ID] = e.Task
 		}
 	}
@@ -312,13 +368,13 @@ func checkLinkReciprocity(c *collector, entries []store.Entry) {
 				continue
 			}
 			c.add(task.SeverityWarning, rel, false,
-				"task %d does not link back with %s; this task records %s:%d",
+				"task %s does not link back with %s; this task records %s:%s",
 				l.ID, want, l.Type, l.ID)
 		}
 	}
 }
 
-func hasLink(links []task.Link, typ string, id int) bool {
+func hasLink(links []task.Link, typ string, id string) bool {
 	for _, l := range links {
 		if l.Type == typ && l.ID == id {
 			return true

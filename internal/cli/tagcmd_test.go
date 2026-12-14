@@ -18,9 +18,9 @@ func TestTagRmRemovesFromEveryTask(t *testing.T) {
 	}
 
 	var one, two, three TaskView
-	decode(t, h.mustRun("show", "1", "--json"), &one)
-	decode(t, h.mustRun("show", "2", "--json"), &two)
-	decode(t, h.mustRun("show", "3", "--json"), &three)
+	decode(t, h.mustRun("show", "t0001", "--json"), &one)
+	decode(t, h.mustRun("show", "t0002", "--json"), &two)
+	decode(t, h.mustRun("show", "t0003", "--json"), &three)
 
 	if strings.Join(one.Tags, ",") != "keep" {
 		t.Errorf("task 1 tags = %v, want [keep]", one.Tags)
@@ -61,8 +61,8 @@ func TestTagRenameReplacesAcrossTasks(t *testing.T) {
 	}
 
 	var one, two TaskView
-	decode(t, h.mustRun("show", "1", "--json"), &one)
-	decode(t, h.mustRun("show", "2", "--json"), &two)
+	decode(t, h.mustRun("show", "t0001", "--json"), &one)
+	decode(t, h.mustRun("show", "t0002", "--json"), &two)
 
 	if strings.Join(one.Tags, ",") != "keep,defect" {
 		t.Errorf("task 1 tags = %v, want [keep defect]", one.Tags)
@@ -80,7 +80,7 @@ func TestTagRenameMergesWithExistingTarget(t *testing.T) {
 	h.mustRun("tag", "rename", "bug", "defect")
 
 	var one TaskView
-	decode(t, h.mustRun("show", "1", "--json"), &one)
+	decode(t, h.mustRun("show", "t0001", "--json"), &one)
 	if strings.Join(one.Tags, ",") != "defect" {
 		t.Errorf("task 1 tags = %v, want [defect] (deduplicated)", one.Tags)
 	}

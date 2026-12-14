@@ -64,22 +64,22 @@ func TestDefaultPriorityIsMedium(t *testing.T) {
 	}
 }
 
-func TestSortByPriorityThenID(t *testing.T) {
+func TestSortByPriorityThenCreated(t *testing.T) {
 	tasks := []*Task{
-		{ID: 4, Priority: PriorityLow},
-		{ID: 1, Priority: PriorityMedium},
-		{ID: 7, Priority: "urgent"},
-		{ID: 3, Priority: PriorityHigh},
-		{ID: 2, Priority: PriorityMedium},
-		{ID: 5, Priority: PriorityHigh},
+		{ID: "4", Priority: PriorityLow},
+		{ID: "1", Priority: PriorityMedium},
+		{ID: "7", Priority: "urgent"},
+		{ID: "3", Priority: PriorityHigh},
+		{ID: "2", Priority: PriorityMedium},
+		{ID: "5", Priority: PriorityHigh},
 	}
-	SortByPriorityThenID(tasks)
+	SortByPriorityThenCreated(tasks)
 
-	var got []int
+	var got []string
 	for _, task := range tasks {
 		got = append(got, task.ID)
 	}
-	want := []int{3, 5, 1, 2, 4, 7}
+	want := []string{"3", "5", "1", "2", "4", "7"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -90,33 +90,33 @@ func TestSortByPriorityThenID(t *testing.T) {
 	}
 }
 
-func TestSortByPriorityThenIDIsStable(t *testing.T) {
+func TestSortByPriorityThenCreatedIsStable(t *testing.T) {
 	// Two runs over the same input must agree, since the listing order is part
 	// of what the CLI promises.
 	build := func() []*Task {
 		return []*Task{
-			{ID: 9, Priority: PriorityMedium},
-			{ID: 2, Priority: PriorityMedium},
-			{ID: 6, Priority: PriorityHigh},
+			{ID: "9", Priority: PriorityMedium},
+			{ID: "2", Priority: PriorityMedium},
+			{ID: "6", Priority: PriorityHigh},
 		}
 	}
 	a, b := build(), build()
-	SortByPriorityThenID(a)
-	SortByPriorityThenID(b)
+	SortByPriorityThenCreated(a)
+	SortByPriorityThenCreated(b)
 	for i := range a {
 		if a[i].ID != b[i].ID {
-			t.Fatalf("runs disagree at %d: %d vs %d", i, a[i].ID, b[i].ID)
+			t.Fatalf("runs disagree at %v: %v vs %v", i, a[i].ID, b[i].ID)
 		}
 	}
 }
 
 func TestBlockers(t *testing.T) {
-	blocker := &Task{ID: 1, Status: StatusTodo}
-	unrelated := &Task{ID: 2, Status: StatusTodo}
+	blocker := &Task{ID: "1", Status: StatusTodo}
+	unrelated := &Task{ID: "2", Status: StatusTodo}
 	all := []*Task{blocker, unrelated}
 
 	t.Run("an unfinished blocked-by target blocks", func(t *testing.T) {
-		tk := &Task{ID: 3, Links: []Link{{Type: LinkBlockedBy, ID: blocker.ID}}}
+		tk := &Task{ID: "3", Links: []Link{{Type: LinkBlockedBy, ID: blocker.ID}}}
 		got := Blockers(tk, all)
 		if len(got) != 1 || got[0].ID != blocker.ID {
 			t.Fatalf("Blockers = %+v, want [blocker]", got)
@@ -124,23 +124,23 @@ func TestBlockers(t *testing.T) {
 	})
 
 	t.Run("a done blocked-by target does not block", func(t *testing.T) {
-		done := &Task{ID: 1, Status: StatusDone}
-		tk := &Task{ID: 3, Links: []Link{{Type: LinkBlockedBy, ID: done.ID}}}
+		done := &Task{ID: "1", Status: StatusDone}
+		tk := &Task{ID: "3", Links: []Link{{Type: LinkBlockedBy, ID: done.ID}}}
 		if got := Blockers(tk, []*Task{done}); len(got) != 0 {
 			t.Fatalf("Blockers = %+v, want none", got)
 		}
 	})
 
 	t.Run("a declined blocked-by target does not block", func(t *testing.T) {
-		declined := &Task{ID: 1, Status: StatusDeclined}
-		tk := &Task{ID: 3, Links: []Link{{Type: LinkBlockedBy, ID: declined.ID}}}
+		declined := &Task{ID: "1", Status: StatusDeclined}
+		tk := &Task{ID: "3", Links: []Link{{Type: LinkBlockedBy, ID: declined.ID}}}
 		if got := Blockers(tk, []*Task{declined}); len(got) != 0 {
 			t.Fatalf("Blockers = %+v, want none", got)
 		}
 	})
 
 	t.Run("other link types do not block", func(t *testing.T) {
-		tk := &Task{ID: 3, Links: []Link{
+		tk := &Task{ID: "3", Links: []Link{
 			{Type: LinkBlocks, ID: blocker.ID},
 			{Type: LinkRelated, ID: unrelated.ID},
 		}}
@@ -150,14 +150,14 @@ func TestBlockers(t *testing.T) {
 	})
 
 	t.Run("a dangling target does not block", func(t *testing.T) {
-		tk := &Task{ID: 3, Links: []Link{{Type: LinkBlockedBy, ID: 99}}}
+		tk := &Task{ID: "3", Links: []Link{{Type: LinkBlockedBy, ID: "99"}}}
 		if got := Blockers(tk, all); len(got) != 0 {
 			t.Fatalf("Blockers = %+v, want none", got)
 		}
 	})
 
 	t.Run("no links means no blockers", func(t *testing.T) {
-		tk := &Task{ID: 3}
+		tk := &Task{ID: "3"}
 		if got := Blockers(tk, all); len(got) != 0 {
 			t.Fatalf("Blockers = %+v, want none", got)
 		}
@@ -165,12 +165,12 @@ func TestBlockers(t *testing.T) {
 }
 
 func TestDescribeBlockers(t *testing.T) {
-	got := DescribeBlockers([]*Task{{ID: 1, Status: StatusTodo}})
+	got := DescribeBlockers([]*Task{{ID: "1", Status: StatusTodo}})
 	if want := "blocked by task 1 (todo)"; got != want {
 		t.Errorf("DescribeBlockers = %q, want %q", got, want)
 	}
 
-	got = DescribeBlockers([]*Task{{ID: 1, Status: StatusTodo}, {ID: 2, Status: StatusDoing}})
+	got = DescribeBlockers([]*Task{{ID: "1", Status: StatusTodo}, {ID: "2", Status: StatusDoing}})
 	if want := "blocked by tasks 1 (todo), 2 (doing)"; got != want {
 		t.Errorf("DescribeBlockers = %q, want %q", got, want)
 	}

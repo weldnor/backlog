@@ -47,18 +47,21 @@ func TestSlugIsBounded(t *testing.T) {
 
 func TestFileName(t *testing.T) {
 	cases := []struct {
-		id    int
+		id    string
 		title string
 		want  string
 	}{
-		{1, "Race in cache", "001-race-in-cache.md"},
-		{42, "Race in cache", "042-race-in-cache.md"},
-		{1234, "Race in cache", "1234-race-in-cache.md"},
-		{7, "!!!", "007.md"},
+		{"k7f3a", "Race in cache", "k7f3a-race-in-cache.md"},
+		{"k7f3a", "!!!", "k7f3a.md"},
+		// A legacy number keeps the zero-padded name it always had.
+		{"1", "Race in cache", "001-race-in-cache.md"},
+		{"42", "Race in cache", "042-race-in-cache.md"},
+		{"1234", "Race in cache", "1234-race-in-cache.md"},
+		{"7", "!!!", "007.md"},
 	}
 	for _, c := range cases {
 		if got := FileName(c.id, c.title); got != c.want {
-			t.Errorf("FileName(%d, %q) = %q, want %q", c.id, c.title, got, c.want)
+			t.Errorf("FileName(%q, %q) = %q, want %q", c.id, c.title, got, c.want)
 		}
 	}
 }
@@ -66,24 +69,28 @@ func TestFileName(t *testing.T) {
 func TestIDFromFileName(t *testing.T) {
 	cases := []struct {
 		name   string
-		wantID int
+		wantID string
 		wantOK bool
 	}{
-		{"001-race.md", 1, true},
-		{"042-a-b-c.md", 42, true},
-		{"007.md", 7, true},
-		{"1234-x.md", 1234, true},
-		{"README.md", 0, false},
-		{"001-race.txt", 0, false},
-		{"-race.md", 0, false},
-		{"000.md", 0, false},
-		{"abc-race.md", 0, false},
-		{".tmp-1234.md", 0, false},
+		{"k7f3a-race.md", "k7f3a", true},
+		{"k7f3a.md", "k7f3a", true},
+		{"001-race.md", "1", true},
+		{"042-a-b-c.md", "42", true},
+		{"007.md", "7", true},
+		{"1234-x.md", "1234", true},
+		{"README.md", "", false},
+		{"001-race.txt", "", false},
+		{"-race.md", "", false},
+		{"000.md", "", false},
+		{"abc-race.md", "", false},
+		{"K7F3A-race.md", "", false},
+		{"k7f3i-race.md", "", false},
+		{".tmp-1234.md", "", false},
 	}
 	for _, c := range cases {
 		id, ok := IDFromFileName(c.name)
 		if id != c.wantID || ok != c.wantOK {
-			t.Errorf("IDFromFileName(%q) = %d, %v; want %d, %v", c.name, id, ok, c.wantID, c.wantOK)
+			t.Errorf("IDFromFileName(%q) = %q, %v; want %q, %v", c.name, id, ok, c.wantID, c.wantOK)
 		}
 	}
 }

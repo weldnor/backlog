@@ -15,8 +15,8 @@ import (
 func newTask(t *testing.T) *task.Task {
 	t.Helper()
 	tsk := task.New("a finding", "", nil, nil, nil, task.AuthorAgent, task.DefaultPriority, task.Source{}, time.Now())
-	tsk.ID = 1
-	tsk.Path = "/tmp/does-not-matter/001-a-finding.md"
+	tsk.ID = "k7f3a"
+	tsk.Path = "/tmp/does-not-matter/k7f3a-a-finding.md"
 	return tsk
 }
 
@@ -62,7 +62,7 @@ func TestRunUnixExecutableScript(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hook did not write its output file: %v", err)
 	}
-	if want := "post-add 1 a finding\n"; string(got) != want {
+	if want := "post-add k7f3a a finding\n"; string(got) != want {
 		t.Errorf("hook saw env %q, want %q", got, want)
 	}
 
@@ -282,7 +282,7 @@ func TestRunPreCarriesProposedChange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hook did not run: %v", err)
 	}
-	if want := "1 new->todo\n"; string(got) != want {
+	if want := "k7f3a new->todo\n"; string(got) != want {
 		t.Errorf("hook saw %q, want %q", got, want)
 	}
 }

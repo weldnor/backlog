@@ -10,7 +10,7 @@ import (
 func ids(h *harness) []int {
 	var out []int
 	for _, t := range h.m.listed() {
-		out = append(out, t.ID)
+		out = append(out, num(t.ID))
 	}
 	return out
 }
@@ -40,7 +40,7 @@ func TestListMovesAcrossGroups(t *testing.T) {
 		if h.selected() != id {
 			t.Fatalf("after %d j: selected #%d, want #%d", i, h.selected(), id)
 		}
-		if !strings.Contains(h.screen(), "│ #"+itoa(id)+" ") {
+		if !strings.Contains(h.screen(), "│ #"+tid(id)+" ") {
 			t.Errorf("preview does not show #%d", id)
 		}
 		h.press("j")
@@ -93,7 +93,7 @@ func TestListView(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{})
 	snapshot(t, h, 150, 45, "G")
 	s := h.screen()
-	for _, want := range []string{"#5 · ⊘ declined · ▽ low", "reason ›  Superseded by the rewrite in #4.", "created   2026-12-07 12:00 · agent"} {
+	for _, want := range []string{"#t0005 · ⊘ declined · ▽ low", "reason ›  Superseded by the rewrite in #4.", "created   2026-12-07 12:00 · agent"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("preview lacks %q", want)
 		}
@@ -105,7 +105,7 @@ func TestPreviewFields(t *testing.T) {
 	h.selectTask(1)
 	s := h.screen()
 	for _, want := range []string{
-		"#1 · ○ todo · ▲ high", "Watcher misses renames on Windows", "tags      #tui #store", "assignee  anton",
+		"#t0001 · ○ todo · ▲ high", "Watcher misses renames on Windows", "tags      #tui #store", "assignee  anton",
 		"source    main @ 4f2a9c1", "files     internal/store/store.go", "Renaming a task file in Explorer",
 	} {
 		if !strings.Contains(s, want) {
@@ -113,7 +113,7 @@ func TestPreviewFields(t *testing.T) {
 		}
 	}
 	h.selectTask(7)
-	if !strings.Contains(h.screen(), "links     blocked-by → #4") {
+	if !strings.Contains(h.screen(), "links     blocked-by → #t0004") {
 		t.Error("preview of #7 lacks its link")
 	}
 }
@@ -141,7 +141,7 @@ func TestDetail(t *testing.T) {
 
 // `backlog tui 1` opens with #1 selected and its detail shown.
 func TestDetailSnapshot(t *testing.T) {
-	h := newHarness(t, 80, 24, Options{ID: 1})
+	h := newHarness(t, 80, 24, Options{ID: "t0001"})
 	snapshot(t, h, 80, 24)
 	if !h.m.detail || h.selected() != 1 {
 		t.Errorf("detail %v, selected #%d", h.m.detail, h.selected())
@@ -149,7 +149,7 @@ func TestDetailSnapshot(t *testing.T) {
 }
 
 func TestOpenWithIDOnBoard(t *testing.T) {
-	h := newHarness(t, 150, 45, Options{ID: 4, View: "board"})
+	h := newHarness(t, 150, 45, Options{ID: "t0004", View: "board"})
 	if !h.m.detail || h.selected() != 4 {
 		t.Errorf("detail %v, selected #%d", h.m.detail, h.selected())
 	}
@@ -180,7 +180,7 @@ func TestBoard(t *testing.T) {
 func TestBoardFold(t *testing.T) {
 	h := newHarness(t, 80, 24, Options{View: "board"})
 	h.press("z")
-	if s := h.screen(); !strings.Contains(s, "#6") || strings.Contains(s, "z to unfold") {
+	if s := h.screen(); !strings.Contains(s, "#t0006") || strings.Contains(s, "z to unfold") {
 		t.Error("z did not unfold at 80 columns")
 	}
 	h = newHarness(t, 150, 45, Options{View: "board"})

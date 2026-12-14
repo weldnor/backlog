@@ -1,8 +1,6 @@
 package task
 
 import (
-	"fmt"
-	"strconv"
 	"strings"
 	"unicode"
 )
@@ -52,38 +50,31 @@ func Slug(title string) string {
 // nothing leaves the identifier standing alone, which is also the name a task
 // carries for the moment between its identifier being claimed and its slug
 // being attached.
-func FileName(id int, title string) string {
+func FileName(id string, title string) string {
 	slug := Slug(title)
 	if slug == "" {
-		return fmt.Sprintf("%03d.md", id)
+		return DisplayID(id) + ".md"
 	}
-	return fmt.Sprintf("%03d-%s.md", id, slug)
+	return DisplayID(id) + "-" + slug + ".md"
 }
 
-// IDFromFileName recovers the identifier a file name carries. It accepts both
-// `NNN-slug.md` and the bare `NNN.md`, and reports false for any other shape.
-func IDFromFileName(name string) (int, bool) {
+// IDFromFileName recovers the identifier a file name carries, in canonical
+// form. It accepts both `<id>-slug.md` and the bare `<id>.md`, for a random
+// identifier and a legacy number alike, and reports false for any other
+// shape.
+func IDFromFileName(name string) (string, bool) {
 	if !strings.HasSuffix(name, ".md") {
-		return 0, false
+		return "", false
 	}
 	stem := strings.TrimSuffix(name, ".md")
-	digits := stem
+	head := stem
 	if i := strings.Index(stem, "-"); i >= 0 {
-		digits = stem[:i]
+		head = stem[:i]
 	}
-	if digits == "" {
-		return 0, false
+	if head == "" || strings.ToLower(head) != head {
+		return "", false
 	}
-	for _, r := range digits {
-		if r < '0' || r > '9' {
-			return 0, false
-		}
-	}
-	id, err := strconv.Atoi(digits)
-	if err != nil || id <= 0 {
-		return 0, false
-	}
-	return id, true
+	return NormalizeID(head)
 }
 
 // SlugFromFileName returns the slug part of a task file name, empty when the

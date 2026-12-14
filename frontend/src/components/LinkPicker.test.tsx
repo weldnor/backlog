@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { TaskView } from "../api";
 import { LinkPicker } from "./LinkPicker";
 
-function task(over: Partial<TaskView> & { id: number; title: string }): TaskView {
+function task(over: Partial<TaskView> & { id: string; title: string }): TaskView {
   return {
     status: "todo",
     priority: "medium",
@@ -27,8 +27,8 @@ function task(over: Partial<TaskView> & { id: number; title: string }): TaskView
 }
 
 const tasks = [
-  task({ id: 1, title: "Fix parser" }),
-  task({ id: 8, title: "Add fuzzy search", status: "done" }),
+  task({ id: "1", title: "Fix parser" }),
+  task({ id: "8", title: "Add fuzzy search", status: "done" }),
 ];
 
 afterEach(cleanup);
@@ -39,9 +39,9 @@ describe("LinkPicker", () => {
     const onOpen = vi.fn();
     render(
       <LinkPicker
-        links={[{ type: "blocks", id: 8 }]}
+        links={[{ type: "blocks", id: "8" }]}
         tasks={tasks}
-        excludeId={1}
+        excludeId={"1"}
         onChange={vi.fn()}
         onOpen={onOpen}
       />,
@@ -53,7 +53,7 @@ describe("LinkPicker", () => {
 
     await user.click(screen.getByRole("button", { name: "Add fuzzy search" }));
 
-    expect(onOpen).toHaveBeenCalledWith(8);
+    expect(onOpen).toHaveBeenCalledWith("8");
   });
 
   it("removes a link without the caller needing to look it up", async () => {
@@ -61,9 +61,9 @@ describe("LinkPicker", () => {
     const onChange = vi.fn();
     render(
       <LinkPicker
-        links={[{ type: "blocks", id: 8 }]}
+        links={[{ type: "blocks", id: "8" }]}
         tasks={tasks}
-        excludeId={1}
+        excludeId={"1"}
         onChange={onChange}
         onOpen={vi.fn()}
       />,
@@ -78,7 +78,7 @@ describe("LinkPicker", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
-      <LinkPicker links={[]} tasks={tasks} excludeId={1} onChange={onChange} onOpen={vi.fn()} />,
+      <LinkPicker links={[]} tasks={tasks} excludeId={"1"} onChange={onChange} onOpen={vi.fn()} />,
     );
 
     await user.click(screen.getByRole("button", { name: "+ Link a task" }));
@@ -86,14 +86,14 @@ describe("LinkPicker", () => {
     await user.type(screen.getByLabelText("Search tasks to link"), "fuzzy");
     await user.click(screen.getByRole("option", { name: /Add fuzzy search/ }));
 
-    expect(onChange).toHaveBeenCalledWith([{ type: "duplicates", id: 8 }]);
+    expect(onChange).toHaveBeenCalledWith([{ type: "duplicates", id: "8" }]);
   });
 
   it("closes the popover on Escape without changing anything", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
-      <LinkPicker links={[]} tasks={tasks} excludeId={1} onChange={onChange} onOpen={vi.fn()} />,
+      <LinkPicker links={[]} tasks={tasks} excludeId={"1"} onChange={onChange} onOpen={vi.fn()} />,
     );
 
     await user.click(screen.getByRole("button", { name: "+ Link a task" }));

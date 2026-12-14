@@ -144,7 +144,7 @@ var globalBindings = []binding{
 	{keys: []string{"n"}, label: "n/N", action: actNextMatch, help: "next match", group: grpView},
 	{keys: []string{"N"}, action: actPrevMatch, help: "previous match", group: grpView},
 	{keys: []string{"v"}, label: "v1-9", action: actViews, help: "recall a saved view", group: grpView},
-	{keys: []string{"S"}, action: actSort, help: "sort by priority or by id", group: grpView},
+	{keys: []string{"S"}, action: actSort, help: "sort by priority or by age", group: grpView},
 	{keys: []string{"z"}, action: actFold, help: "fold or unfold done and declined", group: grpView},
 	{keys: []string{"!"}, action: actValidate, help: "run validate", group: grpView},
 	{keys: []string{"i"}, action: actStats, help: "stats", group: grpView},

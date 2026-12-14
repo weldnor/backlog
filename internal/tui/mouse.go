@@ -35,7 +35,7 @@ const doubleClick = 400 * time.Millisecond
 type hit struct {
 	x, y, w, h int
 	kind       hitKind
-	id         int    // hitRow
+	id         string // hitRow
 	col        int    // hitColumn, and hitRow on the board
 	status     string // hitSidebar ("" is every status), hitGroup and hitRow in the list
 	act        action // hitPick
@@ -72,7 +72,7 @@ func (m *Model) hitAt(x, y int, kinds ...hitKind) (hit, bool) {
 // dragState is a card held down on the board, or a row held down in the
 // list.
 type dragState struct {
-	id   int
+	id   string
 	from string // the status it was picked up in
 	over string // the status under the pointer, "" outside every drop target
 }
@@ -100,7 +100,7 @@ func (m *Model) dropTarget(x, y int) string {
 }
 
 type clickState struct {
-	id int
+	id string
 	at time.Time
 }
 

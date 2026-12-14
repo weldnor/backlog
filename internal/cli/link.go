@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/weldnor/backlog/internal/task"
@@ -11,14 +10,14 @@ import (
 func parseLink(raw string) (task.Link, error) {
 	typ, idStr, ok := strings.Cut(raw, ":")
 	if !ok {
-		return task.Link{}, usagef("link %q must be type:id, e.g. blocks:5", raw)
+		return task.Link{}, usagef("link %q must be type:id, e.g. blocks:k7f3a", raw)
 	}
 	typ = strings.TrimSpace(typ)
 	if !task.ValidLinkType(typ) {
 		return task.Link{}, usagef("unknown link type %q, expected one of %s", typ, strings.Join(task.LinkTypes, ", "))
 	}
-	id, err := strconv.Atoi(strings.TrimSpace(idStr))
-	if err != nil || id <= 0 {
+	id, ok := task.NormalizeID(strings.TrimLeft(strings.TrimSpace(idStr), "#"))
+	if !ok {
 		return task.Link{}, usagef("link %q: %q is not a task identifier", raw, idStr)
 	}
 	return task.Link{Type: typ, ID: id}, nil

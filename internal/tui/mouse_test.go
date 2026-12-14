@@ -92,7 +92,7 @@ func TestMouseModeSequence(t *testing.T) {
 // Every task row and card on the screen resolves, through the hit map, to the
 // task drawn there.
 func TestHitMapResolvesEveryTask(t *testing.T) {
-	cardID := regexp.MustCompile(`#(\d+)\b`)
+	cardID := regexp.MustCompile(`#t(\d{4})\b`)
 	for _, size := range [][2]int{{150, 45}, {80, 24}} {
 		for _, view := range []string{"list", "board"} {
 			t.Run(view+"/"+strconv.Itoa(size[0]), func(t *testing.T) {
@@ -103,7 +103,7 @@ func TestHitMapResolvesEveryTask(t *testing.T) {
 				check := func(id, x, y int) {
 					t.Helper()
 					got, ok := h.m.hitAt(x, y, hitRow)
-					if !ok || got.id != id {
+					if !ok || got.id != tid(id) {
 						t.Errorf("cell (%d,%d) shows #%d but resolves to %+v (found %v)", x, y, id, got, ok)
 					}
 					seen[id] = true
@@ -154,7 +154,7 @@ func TestClickSelectsAndDoubleClickOpens(t *testing.T) {
 
 func TestClickOnBoardCard(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{View: "board"})
-	p := h.locate("#4")
+	p := h.locate("#t0004")
 	h.click(p[0], p[1])
 	if h.selected() != 4 || h.m.boardCol != statusRank(task.StatusDoing) {
 		t.Errorf("selected #%d in column %d; want #4 in doing", h.selected(), h.m.boardCol)
@@ -189,7 +189,7 @@ func TestClickPickerOptions(t *testing.T) {
 	if tk.Status != task.StatusDoing || folder(tk) != task.StatusDoing {
 		t.Fatalf("status %s in %s; want doing", tk.Status, folder(tk))
 	}
-	if h.m.overlay != "" || !strings.Contains(h.toastsText(), "#1") {
+	if h.m.overlay != "" || !strings.Contains(h.toastsText(), "#t0001") {
 		t.Errorf("overlay %q, toasts %q", h.m.overlay, h.toastsText())
 	}
 
@@ -235,7 +235,7 @@ func TestWheelScrollsThePaneUnderThePointer(t *testing.T) {
 		t.Errorf("wheel over the new column left column %d active", b.m.boardCol)
 	}
 
-	d := newHarness(t, 80, 24, Options{ID: 1})
+	d := newHarness(t, 80, 24, Options{ID: "t0001"})
 	d.wheel(10, 10, tea.MouseWheelDown)
 	if d.m.detailScroll == 0 {
 		t.Errorf("wheel did not scroll the detail")
@@ -249,7 +249,7 @@ func TestWheelScrollsThePaneUnderThePointer(t *testing.T) {
 
 func TestDragCardToColumn(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{View: "board"})
-	h.drag(h.locate("#1"), h.column(task.StatusDone), true)
+	h.drag(h.locate("#t0001"), h.column(task.StatusDone), true)
 	tk := h.find(1)
 	if tk.Status != task.StatusDone || folder(tk) != task.StatusDone {
 		t.Errorf("status %s in %s; want done", tk.Status, folder(tk))
@@ -261,7 +261,7 @@ func TestDragCardToColumn(t *testing.T) {
 
 func TestDragIntoDeclinedAsksForReason(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{View: "board"})
-	h.drag(h.locate("#2"), h.column(task.StatusDeclined), true)
+	h.drag(h.locate("#t0002"), h.column(task.StatusDeclined), true)
 	if h.m.overlay != modeDecline || h.find(2).Status != task.StatusNew {
 		t.Fatalf("overlay %q, status %s; want the decline dialog and new", h.m.overlay, h.find(2).Status)
 	}
@@ -279,7 +279,7 @@ func TestDragIntoDeclinedAsksForReason(t *testing.T) {
 
 func TestDragBlockedOntoDoneIsRefused(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{View: "board"})
-	h.drag(h.locate("#7"), h.column(task.StatusDone), true)
+	h.drag(h.locate("#t0007"), h.column(task.StatusDone), true)
 	if h.m.overlay != modeBlocked || h.find(7).Status != task.StatusTodo {
 		t.Errorf("overlay %q, status %s; want the blocked dialog and todo", h.m.overlay, h.find(7).Status)
 	}
@@ -291,7 +291,7 @@ func TestDragBlockedOntoDoneIsRefused(t *testing.T) {
 func TestDragCancelled(t *testing.T) {
 	t.Run("released outside every column", func(t *testing.T) {
 		h := newHarness(t, 150, 45, Options{View: "board"})
-		h.drag(h.locate("#1"), [2]int{10, 0}, true)
+		h.drag(h.locate("#t0001"), [2]int{10, 0}, true)
 		if got := h.find(1).Status; got != task.StatusTodo {
 			t.Errorf("status %s, want todo", got)
 		}
@@ -299,7 +299,7 @@ func TestDragCancelled(t *testing.T) {
 	t.Run("esc during the drag", func(t *testing.T) {
 		h := newHarness(t, 150, 45, Options{View: "board"})
 		done := h.column(task.StatusDone)
-		h.drag(h.locate("#1"), done, false)
+		h.drag(h.locate("#t0001"), done, false)
 		h.press("esc")
 		h.mouse(tea.MouseReleaseMsg{X: done[0], Y: done[1], Button: tea.MouseLeft})
 		if got := h.find(1).Status; got != task.StatusTodo {
@@ -311,7 +311,7 @@ func TestDragCancelled(t *testing.T) {
 // The column a held card would land in is marked, in words as well as colour.
 func TestDragSnapshot(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{View: "board"})
-	h.drag(h.locate("#1"), h.column(task.StatusDone), false)
+	h.drag(h.locate("#t0001"), h.column(task.StatusDone), false)
 	s := h.screen()
 	if !strings.Contains(s, "drop: set done") {
 		t.Errorf("target column not marked:\n%s", s)

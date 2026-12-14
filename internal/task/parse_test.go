@@ -52,8 +52,8 @@ func parseIn(t *testing.T, name, folder, content string) *Task {
 func TestParseReadsEveryField(t *testing.T) {
 	got := parseIn(t, "001-race-in-session-cache.md", StatusTodo, canonical)
 
-	if got.ID != 1 {
-		t.Errorf("ID = %d, want 1", got.ID)
+	if got.ID != "1" {
+		t.Errorf("ID = %v, want 1", got.ID)
 	}
 	if got.Title != "Race in session cache" {
 		t.Errorf("Title = %q", got.Title)
@@ -172,8 +172,8 @@ metadata:
 ---
 `
 	got := parseOK(t, "017-the-identifier-went-missing.md", content)
-	if got.ID != 17 {
-		t.Errorf("ID = %d, want 17 recovered from the file name", got.ID)
+	if got.ID != "17" {
+		t.Errorf("ID = %v, want 17 recovered from the file name", got.ID)
 	}
 	if !hasIssue(got, SeverityError, "recovered 17") {
 		t.Errorf("expected an issue reporting the recovery, got %v", got.Issues)
@@ -305,7 +305,7 @@ func TestParseDeduplicatesTagsOnRead(t *testing.T) {
 func TestParseReadsLinks(t *testing.T) {
 	got := parseOK(t, "001-x.md",
 		"---\nid: 1\ntitle: x\nstatus: todo\nlinks:\n  - type: blocks\n    id: 2\n  - type: related\n    id: 3\n---\n")
-	want := []Link{{Type: LinkBlocks, ID: 2}, {Type: LinkRelated, ID: 3}}
+	want := []Link{{Type: LinkBlocks, ID: "2"}, {Type: LinkRelated, ID: "3"}}
 	if len(got.Links) != len(want) || got.Links[0] != want[0] || got.Links[1] != want[1] {
 		t.Errorf("Links = %+v, want %+v", got.Links, want)
 	}
@@ -337,13 +337,13 @@ func TestParseLinkToleranceCases(t *testing.T) {
 			name:     "missing id",
 			links:    "links:\n  - type: related\n",
 			severity: SeverityError,
-			contains: "has an id that is not a positive integer",
+			contains: "has an id that is not a task identifier",
 		},
 		{
 			name:     "non-positive id",
 			links:    "links:\n  - type: related\n    id: 0\n",
 			severity: SeverityError,
-			contains: "non-positive id",
+			contains: "not a task identifier, found \"0\"",
 		},
 		{
 			name:     "links to itself",

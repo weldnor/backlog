@@ -109,12 +109,12 @@ interface BoardColumnProps {
   tasks: TaskView[];
   collapsed: boolean;
   onToggleCollapse: () => void;
-  onOpen: (id: number) => void;
-  onMove: (id: number, status: string) => void;
-  draggingId: number | null;
-  onDragStart: (id: number) => void;
+  onOpen: (id: string) => void;
+  onMove: (id: string, status: string) => void;
+  draggingId: string | null;
+  onDragStart: (id: string) => void;
   onDragEnd: () => void;
-  onMenu?: (id: number, x: number, y: number) => void;
+  onMenu?: (id: string, x: number, y: number) => void;
   /** Every task, threaded to the column's capture draft (duplicate check, tag autocomplete). */
   all: TaskView[];
   onCreated: () => void;
@@ -160,8 +160,8 @@ export function BoardColumn({
     onDrop: (e: DragEvent<HTMLDivElement>) => {
       e.preventDefault();
       setIsOver(false);
-      const id = Number(e.dataTransfer.getData("text/plain"));
-      if (Number.isFinite(id) && id > 0) onMove(id, status);
+      const id = e.dataTransfer.getData("text/plain").trim();
+      if (id !== "") onMove(id, status);
     },
   };
 

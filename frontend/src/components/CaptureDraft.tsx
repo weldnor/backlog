@@ -70,7 +70,7 @@ export interface CaptureDraftProps {
   /** Call after any successful mutation (create, undo) so the board refetches. */
   onCreated: () => void;
   /** Opens a task's detail — used by the duplicate hint's "Open" and the toast's "Open". */
-  onOpen: (id: number) => void;
+  onOpen: (id: string) => void;
   /** Shift+Enter: hand the parsed line to the full form. */
   onOpenFullForm: (parsed: ParsedDraft) => void;
   /** Esc: collapse back to the rest "+ Add new task" slot. */

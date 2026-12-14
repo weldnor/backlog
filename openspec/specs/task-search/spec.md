@@ -74,7 +74,7 @@ Search SHALL cover tasks in every status unconditionally. A finding that has alr
 - **THEN** only matching tasks that also carry the tag are returned
 
 ### Requirement: Result ranking
-Results SHALL be ordered with tasks matching in the title before tasks matching only in the description or tags, and by ascending identifier within each group.
+Results SHALL be ordered with tasks matching in the title before tasks matching only in the description or tags, and within each group oldest first by `metadata.created`, the identifier breaking ties.
 
 #### Scenario: Title matches rank first
 - **WHEN** one task matches the query in its title and another matches only in its description
@@ -82,7 +82,7 @@ Results SHALL be ordered with tasks matching in the title before tasks matching 
 
 #### Scenario: Stable order within a rank
 - **WHEN** several tasks match in their titles
-- **THEN** they are listed in ascending identifier order
+- **THEN** they are listed oldest first
 
 ### Requirement: Search output
 Search SHALL report each matching task's identifier, status and title together with the matching text in context. Machine-readable output SHALL additionally identify, for each result, which field matched and the matching text. Finding no matches SHALL NOT be treated as an error.
