@@ -319,6 +319,91 @@ func TestDragSnapshot(t *testing.T) {
 	golden.RequireEqual(t, s)
 }
 
+// In the list a row can be dropped on any row or heading of another status
+// group, or on a status in the sidebar.
+func TestDragListRow(t *testing.T) {
+	cases := []struct {
+		name   string
+		target func(h *harness) [2]int
+		want   string
+	}{
+		{"onto a row of another group", func(h *harness) [2]int { return h.locate("Watcher misses") }, task.StatusTodo},
+		{"onto a group heading", func(h *harness) [2]int { return h.locate("DOING") }, task.StatusDoing},
+		{"onto a sidebar status", func(h *harness) [2]int { return h.locate(" done ", bodyTop) }, task.StatusDone},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, 150, 45, Options{})
+			h.drag(h.locate("Filter drops"), c.target(h), true)
+			tk := h.find(2)
+			if tk.Status != c.want || folder(tk) != c.want {
+				t.Errorf("status %s in %s; want %s", tk.Status, folder(tk), c.want)
+			}
+			if h.m.drag != nil {
+				t.Errorf("drag still held after the drop")
+			}
+		})
+	}
+}
+
+func TestDragListRowWithinItsGroup(t *testing.T) {
+	h := newHarness(t, 150, 45, Options{})
+	h.drag(h.locate("Filter drops"), h.locate("Origin header"), true)
+	if got := h.find(2).Status; got != task.StatusNew {
+		t.Errorf("status %s, want new", got)
+	}
+	if h.m.overlay != "" {
+		t.Errorf("overlay %q opened", h.m.overlay)
+	}
+}
+
+func TestDragListRowIntoDeclinedAndBlocked(t *testing.T) {
+	h := newHarness(t, 150, 45, Options{})
+	h.drag(h.locate("Filter drops"), h.locate("DECLINED"), true)
+	if h.m.overlay != modeDecline || h.find(2).Status != task.StatusNew {
+		t.Fatalf("overlay %q, status %s; want the decline dialog and new", h.m.overlay, h.find(2).Status)
+	}
+
+	b := newHarness(t, 150, 45, Options{})
+	b.drag(b.locate("Release notes"), b.locate("DONE"), true)
+	if b.m.overlay != modeBlocked || b.find(7).Status != task.StatusTodo {
+		t.Errorf("overlay %q, status %s; want the blocked dialog and todo", b.m.overlay, b.find(7).Status)
+	}
+}
+
+func TestDragListRowCancelled(t *testing.T) {
+	t.Run("released on the preview", func(t *testing.T) {
+		h := newHarness(t, 150, 45, Options{})
+		h.drag(h.locate("Filter drops"), [2]int{140, 30}, true)
+		if got := h.find(2).Status; got != task.StatusNew {
+			t.Errorf("status %s, want new", got)
+		}
+	})
+	t.Run("esc during the drag", func(t *testing.T) {
+		h := newHarness(t, 150, 45, Options{})
+		done := h.locate("DONE")
+		h.drag(h.locate("Filter drops"), done, false)
+		h.press("esc")
+		h.mouse(tea.MouseReleaseMsg{X: done[0], Y: done[1], Button: tea.MouseLeft})
+		if got := h.find(2).Status; got != task.StatusNew {
+			t.Errorf("status %s, want new", got)
+		}
+	})
+}
+
+// The group and the sidebar status a held row would land in are marked.
+func TestDragListRowHighlight(t *testing.T) {
+	h := newHarness(t, 150, 45, Options{})
+	h.drag(h.locate("Filter drops"), h.locate("Watcher misses"), false)
+	if s := h.screen(); !strings.Contains(s, "drop: set todo") {
+		t.Errorf("target group not marked:\n%s", s)
+	}
+	h.mouse(tea.MouseMotionMsg{X: 140, Y: 30, Button: tea.MouseLeft})
+	if s := h.screen(); strings.Contains(s, "drop: set") {
+		t.Errorf("a target is still marked off every target:\n%s", s)
+	}
+}
+
 // With --no-mouse, mouse messages change nothing.
 func TestNoMouseIgnoresTheMouse(t *testing.T) {
 	h := newHarness(t, 150, 45, Options{NoMouse: true})

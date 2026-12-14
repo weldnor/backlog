@@ -20,8 +20,9 @@ type hitKind int
 const (
 	hitList    hitKind = iota + 1 // the list pane: the wheel moves the selection
 	hitRow                        // a task row in the list or a card on the board
+	hitGroup                      // a status heading in the list, a drop target
 	hitColumn                     // a board column, the drop target of a drag
-	hitSidebar                    // a status in the sidebar
+	hitSidebar                    // a status in the sidebar, a drop target too
 	hitPick                       // an option in the status or priority picker
 )
 
@@ -36,7 +37,7 @@ type hit struct {
 	kind       hitKind
 	id         int    // hitRow
 	col        int    // hitColumn, and hitRow on the board
-	status     string // hitSidebar; "" is every status
+	status     string // hitSidebar ("" is every status), hitGroup and hitRow in the list
 	act        action // hitPick
 }
 
@@ -68,16 +69,34 @@ func (m *Model) hitAt(x, y int, kinds ...hitKind) (hit, bool) {
 	return hit{}, false
 }
 
-// dragState is a card held down on the board.
+// dragState is a card held down on the board, or a row held down in the
+// list.
 type dragState struct {
 	id   int
-	from int // the column it was picked up in
-	over int // the column under the pointer, -1 outside every column
+	from string // the status it was picked up in
+	over string // the status under the pointer, "" outside every drop target
 }
 
-// dropping reports whether column i is where the held card would land.
-func (m *Model) dropping(i int) bool {
-	return m.drag != nil && m.drag.over == i && i != m.drag.from
+// dropping reports whether status s is where the held task would land.
+func (m *Model) dropping(s string) bool {
+	return m.drag != nil && s != "" && m.drag.over == s && s != m.drag.from
+}
+
+// dropTarget is the status a task let go of at (x, y) would move to, ""
+// when nothing there takes a drop. On the board that is the column under the
+// pointer; in the list it is the status group of the row or heading under
+// it, or a status in the sidebar.
+func (m *Model) dropTarget(x, y int) string {
+	if m.view == modeBoard {
+		if h, ok := m.hitAt(x, y, hitColumn); ok {
+			return task.Statuses[h.col]
+		}
+		return ""
+	}
+	if h, ok := m.hitAt(x, y, hitRow, hitGroup, hitSidebar); ok {
+		return h.status
+	}
+	return ""
 }
 
 type clickState struct {
@@ -144,25 +163,22 @@ func (m *Model) click(x, y int) tea.Cmd {
 			m.detail, m.detailScroll = true, 0
 			return nil
 		}
-		if m.view == modeBoard {
-			m.drag = &dragState{id: h.id, from: h.col, over: h.col}
+		if t := m.find(h.id); t != nil {
+			m.drag = &dragState{id: h.id, from: t.Status, over: t.Status}
 		}
 	}
 	return nil
 }
 
-// dragTo follows the pointer while a card is held, for the column highlight.
+// dragTo follows the pointer while a task is held, for the drop highlight.
 func (m *Model) dragTo(x, y int) {
 	if m.drag == nil {
 		return
 	}
-	m.drag.over = -1
-	if h, ok := m.hitAt(x, y, hitColumn); ok {
-		m.drag.over = h.col
-	}
+	m.drag.over = m.dropTarget(x, y)
 }
 
-// drop lets go of a held card: over another column it is the same status
+// drop lets go of a held task: over another status it is the same status
 // change as choosing that status in the picker, decline dialog and blocked
 // refusal included; anywhere else it changes nothing.
 func (m *Model) drop(x, y int) tea.Cmd {
@@ -171,15 +187,15 @@ func (m *Model) drop(x, y int) tea.Cmd {
 	if d == nil {
 		return nil
 	}
-	h, ok := m.hitAt(x, y, hitColumn)
-	if !ok || h.col == d.from {
+	to := m.dropTarget(x, y)
+	if to == "" || to == d.from {
 		return nil
 	}
 	t := m.find(d.id)
 	if t == nil {
 		return nil
 	}
-	return m.setStatus(t, task.Statuses[h.col])
+	return m.setStatus(t, to)
 }
 
 // wheel scrolls the pane under the pointer: the help or the detail when

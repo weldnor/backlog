@@ -206,7 +206,7 @@ While the TUI is open, tasks created, changed, moved or deleted outside it SHALL
 - **THEN** the selection moves to a neighbouring task
 
 ### Requirement: Mouse
-Unless started with `--no-mouse`, the TUI SHALL accept the mouse: a click SHALL select the task, sidebar status or picker option under the pointer, a double-click on a task SHALL open its detail, and the wheel SHALL scroll the pane under the pointer. On the board, dragging a card onto another column SHALL apply exactly the status change, validation and hooks that choosing that status from the status picker would: a drop on `declined` SHALL open the decline dialog, and a drop on `done` for a blocked task SHALL be refused with the blocked dialog. A drag released outside any column, or cancelled with `Esc`, SHALL change nothing. Every mouse action SHALL also be reachable from the keyboard.
+Unless started with `--no-mouse`, the TUI SHALL accept the mouse: a click SHALL select the task, sidebar status or picker option under the pointer, a double-click on a task SHALL open its detail, and the wheel SHALL scroll the pane under the pointer. On the board, dragging a card onto another column SHALL apply exactly the status change, validation and hooks that choosing that status from the status picker would: a drop on `declined` SHALL open the decline dialog, and a drop on `done` for a blocked task SHALL be refused with the blocked dialog. In the list, dragging a row onto a row or heading of another status group, or onto a status in the sidebar, SHALL apply the same status change in the same way. A drag released outside any drop target, or on the task's own status, or cancelled with `Esc`, SHALL change nothing. Every mouse action SHALL also be reachable from the keyboard.
 
 #### Scenario: Dragging a card
 - **WHEN** a `todo` card is dragged onto the `done` column and released
@@ -216,8 +216,12 @@ Unless started with `--no-mouse`, the TUI SHALL accept the mouse: a click SHALL 
 - **WHEN** a card is dropped on the `declined` column
 - **THEN** the decline dialog opens, and the task is declined only once a non-empty reason is confirmed
 
+#### Scenario: Dragging a row in the list
+- **WHEN** a `new` row is dragged onto the `doing` group heading, onto a row in the `doing` group, or onto `doing` in the sidebar, and released
+- **THEN** the task's status is `doing` and its file is in `.backlog/tasks/doing/`
+
 #### Scenario: Cancelled drag
-- **WHEN** a drag is released outside every column, or `Esc` is pressed during it
+- **WHEN** a drag is released outside every drop target, on the task's own status, or `Esc` is pressed during it
 - **THEN** the task is unchanged
 
 #### Scenario: Click to select

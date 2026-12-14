@@ -167,6 +167,10 @@ func (m *Model) renderSidebar(w, h int) []string {
 		if s == m.sideStatus {
 			line = sSel.Render(sAccent.Render(stripANSI(line)))
 		}
+		if m.dropping(s) {
+			// The arrow stands in for the count, so it reads under NO_COLOR.
+			line = sDrop.Render(fit(stripANSI(left), w-4, m.g.ellipsis) + fitRight(m.g.down, 3) + " ")
+		}
 		m.mark(hit{x: 0, y: bodyTop + len(lines), w: w, h: 1, kind: hitSidebar, status: s})
 		lines = append(lines, line)
 	}
@@ -216,6 +220,7 @@ func (m *Model) renderSidebar(w, h int) []string {
 
 type listRow struct {
 	header string
+	status string // the group a heading starts
 	t      *task.Task
 }
 
@@ -255,7 +260,13 @@ func (m *Model) renderList(x, w, h int) []string {
 					n++
 				}
 			}
-			rows = append(rows, listRow{header: " " + statusStyle(t.Status).Render(m.g.statusGlyph(t.Status)+" "+strings.ToUpper(t.Status)) + " " + sFaint.Render(itoa(n))})
+			header := " " + statusStyle(t.Status).Render(m.g.statusGlyph(t.Status)+" "+strings.ToUpper(t.Status)) + " " + sFaint.Render(itoa(n))
+			if m.dropping(t.Status) {
+				// The group a held row would land in, in words as well as
+				// colour so it reads under NO_COLOR.
+				header = sDrop.Render(fit(stripANSI(header)+"  "+m.g.down+" drop: set "+t.Status, w, m.g.ellipsis))
+			}
+			rows = append(rows, listRow{header: header, status: t.Status})
 			last = t.Status
 		}
 		rows = append(rows, listRow{t: t})
@@ -297,10 +308,11 @@ func (m *Model) renderList(x, w, h int) []string {
 	for i := m.listOffset; i < len(rows) && len(lines) < h; i++ {
 		r := rows[i]
 		if r.t == nil {
+			m.mark(hit{x: x, y: bodyTop + len(lines), w: w, h: 1, kind: hitGroup, status: r.status})
 			lines = append(lines, r.header)
 			continue
 		}
-		m.mark(hit{x: x, y: bodyTop + len(lines), w: w, h: 1, kind: hitRow, id: r.t.ID})
+		m.mark(hit{x: x, y: bodyTop + len(lines), w: w, h: 1, kind: hitRow, id: r.t.ID, status: r.t.Status})
 		lines = append(lines, m.renderRow(r.t, w, idW, pW, titleW, tagW, whoW, ageW))
 	}
 	return block(lines, w, h, m.g.ellipsis)
@@ -510,7 +522,7 @@ func (m *Model) renderColumn(i, x, w, h int, folded bool) []string {
 		head = sSel.Render(fit(head, w, m.g.ellipsis))
 	}
 	rule := sLine.Render(strings.Repeat(m.g.hsep, w))
-	if m.dropping(i) {
+	if m.dropping(status) {
 		// The column a held card would land in, in words as well as colour
 		// so it reads under NO_COLOR.
 		head = sDrop.Render(fit(stripANSI(head), w, m.g.ellipsis))
