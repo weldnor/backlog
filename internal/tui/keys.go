@@ -150,6 +150,7 @@ var globalBindings = []binding{
 	{keys: []string{"i"}, action: actStats, help: "stats", group: grpView},
 	{keys: []string{"?"}, action: actHelp, help: "help", group: grpView, bar: true},
 	{keys: []string{"q", "ctrl+c"}, label: "q", action: actQuit, help: "quit", group: grpView, bar: true},
+	{keys: []string{"esc"}, action: actQuit, help: "quit", group: grpView},
 }
 
 func concat(lists ...[]binding) []binding {

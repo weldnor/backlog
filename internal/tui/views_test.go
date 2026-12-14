@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func ids(h *harness) []int {
@@ -136,6 +138,20 @@ func TestDetail(t *testing.T) {
 	h.press("esc")
 	if h.m.detail || h.selected() != 1 {
 		t.Errorf("esc: detail %v, selected #%d", h.m.detail, h.selected())
+	}
+}
+
+// Esc quits from the list and the board, as q does.
+func TestEscQuits(t *testing.T) {
+	for _, view := range []string{"list", "board"} {
+		h := newHarness(t, 150, 45, Options{View: view})
+		_, cmd := h.m.Update(keyMsg("esc"))
+		if cmd == nil {
+			t.Fatalf("%s: esc returned no command", view)
+		}
+		if _, ok := cmd().(tea.QuitMsg); !ok {
+			t.Errorf("%s: esc did not quit", view)
+		}
 	}
 }
 
