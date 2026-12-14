@@ -472,10 +472,12 @@ inside the repository.
 **Mouse.** A click selects a task, a status in the sidebar or an option in a
 picker; a double-click opens a task; the wheel scrolls the list, a board
 column, the detail or the help. On the board a card can be dragged to another
-column: the drop is the same change as choosing that status in the picker, so
-dropping on `declined` asks for a reason and dropping a blocked task on `done`
-is refused with its blockers named. Releasing outside every column, or `Esc`
-during the drag, changes nothing. Every mouse action has a key as well.
+column, and in the list a row can be dragged onto another status group (any
+of its rows or its heading) or onto a status in the sidebar. The drop is the
+same change as choosing that status in the picker, so dropping on `declined`
+asks for a reason and dropping a blocked task on `done` is refused with its
+blockers named. Releasing anywhere else, or `Esc` during the drag, changes
+nothing. Every mouse action has a key as well.
 
 **Same rules, no undo.** Every change goes through the same validation, file
 moves and hooks as the matching command — `set`, `add`, `edit`, `assign`,

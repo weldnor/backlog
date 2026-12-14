@@ -51,6 +51,7 @@
 - [x] 8.2 Hit map recorded while rendering (list rows, cards, board columns, sidebar entries, picker options); verify a test that every visible row and card resolves to its task at 150×45 and 80×24
 - [x] 8.3 Click to select, double-click to open, clicks in the sidebar and pickers, wheel scrolling of the pane under the pointer; verify model tests with `tea.MouseClickMsg` and `tea.MouseWheelMsg`
 - [x] 8.4 Board drag and drop through `setStatus`: target-column highlight, drop on `declined` via the decline dialog, blocked `done` via the refusal, cancel on release outside a column or `Esc`; verify model tests for each and a snapshot mid-drag
+- [x] 8.5 List drag and drop through `setStatus`: drop on a row or heading of another status group or on a sidebar status, highlight of the target heading and sidebar entry, no change within the own group; verify model tests for each target, decline, blocked `done` and cancel
 
 ## 9. Release
 

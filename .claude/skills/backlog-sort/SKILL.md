@@ -2,7 +2,7 @@
 name: backlog-sort
 description: Check open backlog tasks against the current branch and close the ones already fixed. Use when asked to sort, actualize, sync or refresh the backlog against the code, or to clear out what no longer needs a human decision before a fuller triage. Do not use for judging priority, declining a finding, or promoting into a planning system — that is backlog-triage.
 ---
-<!-- managed by backlog v0.7.0; checksum: e1ddb1a1d4e7d38859998a2a206f13987c80cd4461863b0aea7644d3ed96049e -->
+<!-- managed by backlog v0.8.0; checksum: effc040eeeff4819a31aa6a5fda6d6c390121603dc9819f911d74b24c4519fb5 -->
 
 # Sorting the backlog against the branch
 

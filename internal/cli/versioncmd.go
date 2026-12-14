@@ -14,7 +14,7 @@ import (
 //
 // A release pipeline may still override it with
 // -ldflags "-X github.com/weldnor/backlog/internal/cli.Version=..."
-var Version = "0.7.0"
+var Version = "0.8.0"
 
 // BuildInfo describes the binary that is running: the release version plus
 // the source revision it was built from, when the toolchain recorded one.

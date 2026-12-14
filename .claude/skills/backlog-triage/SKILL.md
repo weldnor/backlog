@@ -2,7 +2,7 @@
 name: backlog-triage
 description: Review the findings that have accumulated in the project backlog and decide what happens to each one. Use when asked to triage, review, go through or clean up the backlog, to see what has piled up, or to turn recorded findings into planned work. Do not use when recording a single new finding in the middle of other work.
 ---
-<!-- managed by backlog v0.7.0; checksum: 71cd30814d7b8f83c50d0b7961dfc23ab888ce19fa3fbd8f50da814e73393fd7 -->
+<!-- managed by backlog v0.8.0; checksum: 30350475d9bc890ee23c0e40597e3fd2baa5077ae15c93af073380f0d5611317 -->
 
 # Triaging the backlog
 
