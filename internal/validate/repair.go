@@ -31,9 +31,9 @@ func repair(st *store.Store) ([]string, error) {
 		return nil, err
 	}
 
-	duplicated := map[int]int{}
+	duplicated := map[string]int{}
 	for _, e := range entries {
-		if e.Task != nil && e.Task.ID > 0 {
+		if e.Task != nil && e.Task.ID != "" {
 			duplicated[e.Task.ID]++
 		}
 	}
@@ -44,7 +44,7 @@ func repair(st *store.Store) ([]string, error) {
 			continue // unparseable: nothing to rewrite from
 		}
 		t := e.Task
-		if t.ID <= 0 || duplicated[t.ID] > 1 || t.HasBlockingIssue() {
+		if t.ID == "" || duplicated[t.ID] > 1 || t.HasBlockingIssue() {
 			continue
 		}
 		if nameID, ok := task.IDFromFileName(e.Name); ok && nameID != t.ID {

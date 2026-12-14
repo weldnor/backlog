@@ -16,9 +16,7 @@
 package ops
 
 import (
-	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 
@@ -74,14 +72,14 @@ type Change struct {
 }
 
 // Update re-reads task id and applies c to it.
-func Update(st *store.Store, diag io.Writer, id int, c Change) (*task.Task, error) {
+func Update(st *store.Store, diag io.Writer, id string, c Change) (*task.Task, error) {
 	return updateWith(st, diag, id, func(*task.Task) (Change, error) { return c, nil })
 }
 
 // updateWith re-reads task id and applies the change build computes from that
 // fresh copy - for changes such as "add this link" that are relative to what
 // the task holds now.
-func updateWith(st *store.Store, diag io.Writer, id int, build func(*task.Task) (Change, error)) (*task.Task, error) {
+func updateWith(st *store.Store, diag io.Writer, id string, build func(*task.Task) (Change, error)) (*task.Task, error) {
 	t, err := st.Find(id)
 	if err != nil {
 		return nil, err
@@ -287,18 +285,21 @@ func editEnv(e *EditChange, links []task.Link) map[string]string {
 }
 
 func checkLinks(t *task.Task, raw []task.Link) ([]task.Link, error) {
+	out := make([]task.Link, 0, len(raw))
 	for _, l := range raw {
 		if !task.ValidLinkType(l.Type) {
 			return nil, invalid(RuleUnknownLinkType, t, "unknown link type %q, expected one of %s", l.Type, strings.Join(task.LinkTypes, ", "))
 		}
-		if l.ID <= 0 {
-			return nil, invalid(RuleBadLinkTarget, t, "link %s:%d is not a task identifier", l.Type, l.ID)
+		id, ok := task.NormalizeID(l.ID)
+		if !ok {
+			return nil, invalid(RuleBadLinkTarget, t, "link %s:%s is not a task identifier", l.Type, l.ID)
 		}
-		if t != nil && t.ID > 0 && l.ID == t.ID {
-			return nil, invalid(RuleSelfLink, t, "task %d cannot link to itself", t.ID)
+		if t != nil && t.ID != "" && id == t.ID {
+			return nil, invalid(RuleSelfLink, t, "task %s cannot link to itself", t.ID)
 		}
+		out = append(out, task.Link{Type: l.Type, ID: id})
 	}
-	return task.NormalizeLinks(append([]task.Link{}, raw...)), nil
+	return task.NormalizeLinks(out), nil
 }
 
 func checkRefs(t *task.Task, refs []string) error {
@@ -322,7 +323,7 @@ func runPre(st *store.Store, diag io.Writer, event string, t *task.Task, extra m
 func LinkStrings(links []task.Link) []string {
 	out := make([]string, 0, len(links))
 	for _, l := range links {
-		out = append(out, l.Type+":"+strconv.Itoa(l.ID))
+		out = append(out, l.Type+":"+l.ID)
 	}
 	return out
 }
@@ -336,45 +337,45 @@ func deref(s *string) string {
 
 // SetStatus moves task id to status. Moving into declined needs a reason the
 // task does not have yet, so use Decline for that.
-func SetStatus(st *store.Store, diag io.Writer, id int, status string) (*task.Task, error) {
+func SetStatus(st *store.Store, diag io.Writer, id string, status string) (*task.Task, error) {
 	return Update(st, diag, id, Change{Set: &SetChange{Status: status}})
 }
 
 // SetPriority changes task id's priority and nothing else.
-func SetPriority(st *store.Store, diag io.Writer, id int, priority string) (*task.Task, error) {
+func SetPriority(st *store.Store, diag io.Writer, id string, priority string) (*task.Task, error) {
 	return Update(st, diag, id, Change{Set: &SetChange{Priority: priority}})
 }
 
 // Decline moves task id to declined with the given reason, which must not be
 // empty.
-func Decline(st *store.Store, diag io.Writer, id int, reason string) (*task.Task, error) {
+func Decline(st *store.Store, diag io.Writer, id string, reason string) (*task.Task, error) {
 	return Update(st, diag, id, Change{Set: &SetChange{Status: task.StatusDeclined, Reason: &reason}})
 }
 
 // ReviseReason rewrites the reason of a task that is already declined.
-func ReviseReason(st *store.Store, diag io.Writer, id int, reason string) (*task.Task, error) {
+func ReviseReason(st *store.Store, diag io.Writer, id string, reason string) (*task.Task, error) {
 	return Update(st, diag, id, Change{Set: &SetChange{Reason: &reason}})
 }
 
 // AddRefs attaches free-form references to task id, each once.
-func AddRefs(st *store.Store, diag io.Writer, id int, refs ...string) (*task.Task, error) {
+func AddRefs(st *store.Store, diag io.Writer, id string, refs ...string) (*task.Task, error) {
 	return Update(st, diag, id, Change{Set: &SetChange{AddRefs: refs}})
 }
 
 // Edit changes task id's title, description, tags or links.
-func Edit(st *store.Store, diag io.Writer, id int, e EditChange) (*task.Task, error) {
+func Edit(st *store.Store, diag io.Writer, id string, e EditChange) (*task.Task, error) {
 	return Update(st, diag, id, Change{Edit: &e})
 }
 
 // Assign sets who task id is assigned to; an empty assignee unassigns it.
-func Assign(st *store.Store, diag io.Writer, id int, assignee string) (*task.Task, error) {
+func Assign(st *store.Store, diag io.Writer, id string, assignee string) (*task.Task, error) {
 	return Update(st, diag, id, Change{Assign: &AssignChange{Assignee: assignee}})
 }
 
 // LinkAdd records link on task id, keeping every link it already has. It is
 // relative to the task as it is on disk now, so two callers adding different
 // links do not overwrite each other.
-func LinkAdd(st *store.Store, diag io.Writer, id int, link task.Link) (*task.Task, error) {
+func LinkAdd(st *store.Store, diag io.Writer, id string, link task.Link) (*task.Task, error) {
 	return updateWith(st, diag, id, func(t *task.Task) (Change, error) {
 		links := append(append([]task.Link{}, t.Links...), link)
 		return Change{Edit: &EditChange{Links: &links}}, nil
@@ -382,7 +383,7 @@ func LinkAdd(st *store.Store, diag io.Writer, id int, link task.Link) (*task.Tas
 }
 
 // LinkRemove drops link from task id, if it is there, keeping the rest.
-func LinkRemove(st *store.Store, diag io.Writer, id int, link task.Link) (*task.Task, error) {
+func LinkRemove(st *store.Store, diag io.Writer, id string, link task.Link) (*task.Task, error) {
 	return updateWith(st, diag, id, func(t *task.Task) (Change, error) {
 		links := make([]task.Link, 0, len(t.Links))
 		for _, l := range t.Links {
@@ -482,7 +483,7 @@ func Add(st *store.Store, diag io.Writer, req AddRequest) (*task.Task, error) {
 }
 
 // Remove deletes task id.
-func Remove(st *store.Store, diag io.Writer, id int) (*task.Task, error) {
+func Remove(st *store.Store, diag io.Writer, id string) (*task.Task, error) {
 	t, err := st.Find(id)
 	if err != nil {
 		return nil, err
@@ -490,7 +491,7 @@ func Remove(st *store.Store, diag io.Writer, id int) (*task.Task, error) {
 	if err := runPre(st, diag, hooks.PreRemove, t, nil); err != nil {
 		return nil, err
 	}
-	if _, err := st.Remove(id); err != nil {
+	if _, err := st.Remove(t.ID); err != nil {
 		return nil, err
 	}
 	hooks.Run(diag, st.Root, st.Project, hooks.PostRemove, t, nil)
@@ -538,7 +539,7 @@ func updateTags(st *store.Store, diag io.Writer, mutate func(*task.Task) ([]stri
 		return nil, err
 	}
 	tasks := append([]*task.Task{}, all...)
-	task.SortByID(tasks)
+	task.SortByCreated(tasks)
 	var changed []*task.Task
 	for _, t := range tasks {
 		newTags, ok := mutate(t)
@@ -566,5 +567,5 @@ func withoutTag(tags []string, name string) []string {
 
 // Describe is a one-line summary of t for a confirmation or a toast.
 func Describe(t *task.Task) string {
-	return fmt.Sprintf("%03d  %s", t.ID, t.Title)
+	return task.DisplayID(t.ID) + "  " + t.Title
 }

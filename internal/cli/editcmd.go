@@ -99,6 +99,6 @@ func runEdit(env Env, args []string) error {
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))
 	}
-	fmt.Fprintf(env.Stdout, "edited %03d  %s\n", t.ID, t.Title)
+	fmt.Fprintf(env.Stdout, "edited %s  %s\n", task.DisplayID(t.ID), t.Title)
 	return nil
 }

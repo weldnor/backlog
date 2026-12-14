@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/weldnor/backlog/internal/ops"
@@ -76,7 +75,7 @@ func runAdd(env Env, args []string) error {
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))
 	}
-	fmt.Fprintf(env.Stdout, "created %03d  %s\n", t.ID, t.Title)
+	fmt.Fprintf(env.Stdout, "created %s  %s\n", task.DisplayID(t.ID), t.Title)
 	return nil
 }
 
@@ -127,7 +126,7 @@ func runList(env Env, args []string) error {
 	}
 	// Severity is what a listing is read for, so it, not the identifier, is
 	// the outer ordering. Search keeps its own ranking by where it matched.
-	task.SortByPriorityThenID(tasks)
+	task.SortByPriorityThenCreated(tasks)
 
 	if *asJSON {
 		return writeJSON(env.Stdout, views(tasks))
@@ -170,7 +169,10 @@ func runShow(env Env, args []string) error {
 
 func writeTaskDetail(env Env, t *task.Task) {
 	w := env.Stdout
-	fmt.Fprintf(w, "id       %d\n", t.ID)
+	fmt.Fprintf(w, "id       %s\n", task.DisplayID(t.ID))
+	if t.Meta.LegacyID != "" {
+		fmt.Fprintf(w, "was      %s\n", task.DisplayID(t.Meta.LegacyID))
+	}
 	fmt.Fprintf(w, "title    %s\n", t.Title)
 	fmt.Fprintf(w, "status   %s\n", t.Status)
 	fmt.Fprintf(w, "priority %s\n", t.Priority)
@@ -201,7 +203,7 @@ func writeTaskDetail(env Env, t *task.Task) {
 		fmt.Fprintf(w, "ref      %s\n", ref)
 	}
 	for _, l := range t.Links {
-		fmt.Fprintf(w, "link     %s:%d\n", l.Type, l.ID)
+		fmt.Fprintf(w, "link     %s:%s\n", l.Type, l.ID)
 	}
 	if body := strings.TrimRight(t.Body, "\n"); body != "" {
 		fmt.Fprintln(w)
@@ -281,7 +283,7 @@ func runSet(env Env, args []string) error {
 		// stands; it is not a way to record one without saying so.
 		var inv *ops.InvalidError
 		if errors.As(err, &inv) && inv.Rule == ops.RuleReasonNotDeclined && inv.Task != nil {
-			return usagef("task %d is %s, not %s; --reason applies only to a %s task",
+			return usagef("task %s is %s, not %s; --reason applies only to a %s task",
 				inv.Task.ID, inv.Task.Status, task.StatusDeclined, task.StatusDeclined)
 		}
 		return opsError(err)
@@ -290,7 +292,7 @@ func runSet(env Env, args []string) error {
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))
 	}
-	fmt.Fprintf(env.Stdout, "updated %03d  %s  (%s)\n", t.ID, t.Title, t.Status)
+	fmt.Fprintf(env.Stdout, "updated %s  %s  (%s)\n", task.DisplayID(t.ID), t.Title, t.Status)
 	return nil
 }
 
@@ -317,24 +319,24 @@ func runRm(env Env, args []string) error {
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))
 	}
-	fmt.Fprintf(env.Stdout, "removed %03d  %s\n", t.ID, t.Title)
+	fmt.Fprintf(env.Stdout, "removed %s  %s\n", task.DisplayID(t.ID), t.Title)
 	return nil
 }
 
-func singleID(args []string) (int, error) {
+func singleID(args []string) (string, error) {
 	if len(args) == 0 {
-		return 0, usagef("a task identifier is required")
+		return "", usagef("a task identifier is required")
 	}
 	if len(args) > 1 {
-		return 0, usagef("unexpected argument %q", args[1])
+		return "", usagef("unexpected argument %q", args[1])
 	}
 	return parseID(args[0])
 }
 
-func parseID(s string) (int, error) {
-	id, err := strconv.Atoi(strings.TrimLeft(s, "#"))
-	if err != nil || id <= 0 {
-		return 0, usagef("%q is not a task identifier", s)
+func parseID(s string) (string, error) {
+	id, ok := task.NormalizeID(strings.TrimLeft(s, "#"))
+	if !ok {
+		return "", usagef("%q is not a task identifier", s)
 	}
 	return id, nil
 }

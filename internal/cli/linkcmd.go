@@ -44,7 +44,7 @@ func runLinkAdd(env Env, args []string) error {
 		return err
 	}
 	if id == target {
-		return usagef("task %d cannot link to itself", id)
+		return usagef("task %s cannot link to itself", id)
 	}
 
 	st, err := openStore(env)
@@ -59,7 +59,7 @@ func runLinkAdd(env Env, args []string) error {
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))
 	}
-	fmt.Fprintf(env.Stdout, "linked %03d  %s:%d\n", t.ID, typ, target)
+	fmt.Fprintf(env.Stdout, "linked %s  %s:%s\n", task.DisplayID(t.ID), typ, target)
 	return nil
 }
 
@@ -86,30 +86,30 @@ func runLinkRm(env Env, args []string) error {
 	if *asJSON {
 		return writeJSON(env.Stdout, view(t))
 	}
-	fmt.Fprintf(env.Stdout, "unlinked %03d  %s:%d\n", t.ID, typ, target)
+	fmt.Fprintf(env.Stdout, "unlinked %s  %s:%s\n", task.DisplayID(t.ID), typ, target)
 	return nil
 }
 
 // linkArgs parses the positional `<id> <type> <target-id>` shared by add and
 // rm.
-func linkArgs(args []string) (id int, typ string, target int, err error) {
+func linkArgs(args []string) (id string, typ string, target string, err error) {
 	if len(args) < 3 {
-		return 0, "", 0, usagef("usage: <id> <type> <target-id>, e.g. 5 blocks 12")
+		return "", "", "", usagef("usage: <id> <type> <target-id>, e.g. k7f3a blocks m2x9c")
 	}
 	if len(args) > 3 {
-		return 0, "", 0, usagef("unexpected argument %q", args[3])
+		return "", "", "", usagef("unexpected argument %q", args[3])
 	}
 	id, err = parseID(args[0])
 	if err != nil {
-		return 0, "", 0, err
+		return "", "", "", err
 	}
 	typ = args[1]
 	if !task.ValidLinkType(typ) {
-		return 0, "", 0, usagef("unknown link type %q, expected one of %s", typ, strings.Join(task.LinkTypes, ", "))
+		return "", "", "", usagef("unknown link type %q, expected one of %s", typ, strings.Join(task.LinkTypes, ", "))
 	}
 	target, err = parseID(args[2])
 	if err != nil {
-		return 0, "", 0, err
+		return "", "", "", err
 	}
 	return id, typ, target, nil
 }

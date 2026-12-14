@@ -17,6 +17,8 @@ export interface MetaView {
   author: string;
   source: SourceView;
   refs: string[];
+  // The sequential number a migrated task used to carry; empty otherwise.
+  legacy_id?: string;
 }
 
 // LinkView is a typed reference to another task in the same backlog — see
@@ -24,11 +26,15 @@ export interface MetaView {
 // mirrored automatically onto the target's.
 export interface LinkView {
   type: string;
-  id: number;
+  id: TaskId;
 }
 
+// TaskId is a task identifier: a short random string such as "k7f3a", or in
+// a backlog not yet migrated, a sequential number such as "7".
+export type TaskId = string;
+
 export interface TaskView {
-  id: number;
+  id: TaskId;
   title: string;
   status: string;
   priority: string;
@@ -49,6 +55,9 @@ export interface RepoInfo {
   // used before tasks were split into a folder per status. Non-zero means
   // the UI shows a warning banner; `backlog validate --fix` clears it.
   legacy_files: number;
+  // How many tasks still carry a sequential number. Non-zero means the UI
+  // shows a banner pointing at `backlog migrate`.
+  legacy_ids?: number;
 }
 
 export interface CreateTaskBody {
@@ -114,7 +123,7 @@ export function listTasks(params: Record<string, string> = {}): Promise<TaskView
   return api<TaskView[]>("/api/tasks" + (qs ? "?" + qs : ""));
 }
 
-export function getTask(id: number): Promise<TaskView> {
+export function getTask(id: TaskId): Promise<TaskView> {
   return api<TaskView>("/api/tasks/" + id);
 }
 
@@ -154,11 +163,11 @@ export async function createTaskWithStatus(
   }
 }
 
-export function patchTask(id: number, body: PatchTaskBody): Promise<TaskView> {
+export function patchTask(id: TaskId, body: PatchTaskBody): Promise<TaskView> {
   return api<TaskView>("/api/tasks/" + id, jsonBody("PATCH", body));
 }
 
-export function deleteTask(id: number): Promise<TaskView> {
+export function deleteTask(id: TaskId): Promise<TaskView> {
   return api<TaskView>("/api/tasks/" + id, { method: "DELETE" });
 }
 

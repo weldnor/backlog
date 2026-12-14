@@ -2,7 +2,6 @@ package store
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,12 +11,14 @@ import (
 
 // Create allocates an identifier for t and writes it.
 //
-// The identifier is the lowest positive integer not already in use. The race
-// two processes would otherwise run is settled without a lock file: the
+// The identifier is a fresh random one (see task.NewID), drawn again in the
+// unlikely case that it is already in use. Randomness is what keeps two git
+// branches from handing out the same identifier. Within one working tree the
+// race two processes would otherwise run is settled without a lock file: the
 // identifier is claimed by creating the file exclusively under a name that
 // depends only on the identifier, and the slug is attached by a rename
 // afterwards. Exclusive create is atomic on every target filesystem, so two
-// processes can never simultaneously hold that bare-numeric claim file - but
+// processes can never simultaneously hold that bare-identifier claim file - but
 // once one of them renames it to its slugged final name, the bare name is
 // free again, and a process that started its scan earlier can reclaim it. The
 // post-claim existence check therefore catches that stale claim before it
@@ -41,11 +42,12 @@ func (s *Store) Create(t *task.Task) error {
 		return err
 	}
 
-	for id := 1; ; id++ {
+	for {
+		id := task.NewID()
 		if used[id] {
 			continue
 		}
-		claim := filepath.Join(dir, fmt.Sprintf("%03d.md", id))
+		claim := filepath.Join(dir, task.FileName(id, ""))
 		f, err := os.OpenFile(claim, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if errors.Is(err, fs.ErrExist) {
 			continue
@@ -55,8 +57,8 @@ func (s *Store) Create(t *task.Task) error {
 		}
 
 		// A concurrent process could have already finished claiming this
-		// identifier: it renamed its own claim file from the bare NNN.md we
-		// just recreated to its slugged final name, which frees NNN.md for us
+		// identifier: it renamed its own claim file from the bare <id>.md we
+		// just recreated to its slugged final name, which frees <id>.md for us
 		// to reclaim here. Renaming onto that final name ourselves would
 		// silently overwrite its file, so we re-scan the directory for the
 		// identifier before committing.
@@ -87,7 +89,7 @@ func (s *Store) Create(t *task.Task) error {
 	}
 }
 
-func (s *Store) idTakenByAnotherFile(id int, claimPath string) (bool, error) {
+func (s *Store) idTakenByAnotherFile(id string, claimPath string) (bool, error) {
 	files, err := s.taskFiles()
 	if err != nil {
 		return false, err
@@ -128,7 +130,7 @@ func (s *Store) Save(t *task.Task) error {
 }
 
 // Remove deletes the task with the given identifier.
-func (s *Store) Remove(id int) (*task.Task, error) {
+func (s *Store) Remove(id string) (*task.Task, error) {
 	t, err := s.Find(id)
 	if err != nil {
 		return nil, err

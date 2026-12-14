@@ -15,8 +15,8 @@ import (
 	"github.com/weldnor/backlog/internal/task"
 )
 
-// Directory names. They are fixed: there is no configuration file, so a
-// backlog looks the same in every project.
+// Directory names. They are fixed, so a backlog looks the same in every
+// project.
 const (
 	DirName  = ".backlog"
 	TasksDir = "tasks"
@@ -136,7 +136,25 @@ func Init(dir string) (*Store, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	return &Store{Root: root, Project: abs}, nil
+	st := &Store{Root: root, Project: abs}
+	// A new backlog starts at the current format. One that already holds
+	// tasks and has no config file predates it: stamping the current version
+	// over it would claim a migration that never ran, so it is left for
+	// `backlog migrate`, which the CLI's warning points to.
+	if _, err := os.Stat(st.ConfigPath()); errors.Is(err, fs.ErrNotExist) {
+		files, err := st.taskFiles()
+		if err != nil {
+			return nil, err
+		}
+		if len(files) == 0 {
+			if err := st.WriteConfig(RepoVersion); err != nil {
+				return nil, err
+			}
+		}
+	} else if err != nil {
+		return nil, err
+	}
+	return st, nil
 }
 
 // TasksPath is the root of the task tree. Tasks live one level below it, in a
@@ -254,23 +272,24 @@ func (s *Store) Entries() ([]Entry, error) {
 		out = append(out, e)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		ii, jj := entryID(out[i]), entryID(out[j])
-		if ii != jj {
-			return ii < jj
+		ii, iok := entryID(out[i])
+		jj, jok := entryID(out[j])
+		if iok != jok {
+			return iok // a file with no readable identifier sorts last
+		}
+		if c := task.CompareIDs(ii, jj); c != 0 {
+			return c < 0
 		}
 		return out[i].Path < out[j].Path
 	})
 	return out, nil
 }
 
-func entryID(e Entry) int {
-	if e.Task != nil && e.Task.ID > 0 {
-		return e.Task.ID
+func entryID(e Entry) (string, bool) {
+	if e.Task != nil && e.Task.ID != "" {
+		return e.Task.ID, true
 	}
-	if id, ok := task.IDFromFileName(e.Name); ok {
-		return id
-	}
-	return 1 << 30
+	return task.IDFromFileName(e.Name)
 }
 
 // Tasks returns the readable tasks, discarding files that could not be parsed.
@@ -290,18 +309,32 @@ func (s *Store) Tasks() ([]*task.Task, error) {
 	return out, nil
 }
 
-// Find returns the task with the given identifier.
-func (s *Store) Find(id int) (*task.Task, error) {
+// Find returns the task with the given identifier, written in any form
+// NormalizeID accepts: `007` finds task 7, `K7F3A` finds k7f3a.
+func (s *Store) Find(id string) (*task.Task, error) {
+	want, ok := task.NormalizeID(id)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNoSuchTask, id)
+	}
 	tasks, err := s.Tasks()
 	if err != nil {
 		return nil, err
 	}
 	for _, t := range tasks {
-		if t.ID == id {
+		if t.ID == want {
 			return t, nil
 		}
 	}
-	return nil, fmt.Errorf("%w: %d", ErrNoSuchTask, id)
+	// An old number still finds the task it was migrated from, so that a
+	// number quoted in a commit message or a pull request keeps working.
+	if task.IsLegacyID(want) {
+		for _, t := range tasks {
+			if t.Meta.LegacyID == want {
+				return t, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("%w: %s", ErrNoSuchTask, want)
 }
 
 // StrayFiles lists entries in the task tree that are neither task files nor
@@ -384,8 +417,8 @@ func taskFileNames(dir string) ([]string, error) {
 // as read from file names. File names are used rather than frontmatter
 // because allocation has to be cheap and the two agree in any backlog that
 // validates. Identifiers are unique across every status folder.
-func (s *Store) UsedIDs() (map[int]bool, error) {
-	used := map[int]bool{}
+func (s *Store) UsedIDs() (map[string]bool, error) {
+	used := map[string]bool{}
 	files, err := s.taskFiles()
 	if err != nil {
 		return nil, err

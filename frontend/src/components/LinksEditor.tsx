@@ -10,11 +10,11 @@ interface LinksEditorProps {
   // links with a title instead of a bare id.
   tasks: TaskView[];
   // Omitted for a task still being created, which has no id yet to exclude.
-  excludeId?: number;
+  excludeId?: string;
   onChange: (links: LinkView[]) => void;
 }
 
-function taskLabel(tasks: TaskView[], id: number): string {
+function taskLabel(tasks: TaskView[], id: string): string {
   const t = tasks.find((x) => x.id === id);
   return t ? t.title : "unknown task";
 }
@@ -46,7 +46,7 @@ export function LinksEditor({ links, tasks, excludeId, onChange }: LinksEditorPr
       .slice(0, 8);
   }, [tasks, excludeId, links, type, query]);
 
-  function addLink(id: number) {
+  function addLink(id: string) {
     onChange([...links, { type, id }]);
     setQuery("");
     setOpen(false);

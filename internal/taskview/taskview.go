@@ -16,7 +16,7 @@ import (
 // from the internal model, and metadata.schema exists so it can be moved
 // deliberately.
 type TaskView struct {
-	ID          int        `json:"id"`
+	ID          string     `json:"id"`
 	Title       string     `json:"title"`
 	Status      string     `json:"status"`
 	Priority    string     `json:"priority"`
@@ -32,7 +32,7 @@ type TaskView struct {
 // LinkView is the JSON shape of a typed reference to another task.
 type LinkView struct {
 	Type string `json:"type"`
-	ID   int    `json:"id"`
+	ID   string `json:"id"`
 }
 
 // MetaView is the JSON shape of the tool-owned metadata block.
@@ -42,6 +42,9 @@ type MetaView struct {
 	Author  string     `json:"author"`
 	Source  SourceView `json:"source"`
 	Refs    []string   `json:"refs"`
+	// LegacyID is the sequential number a migrated task used to carry, and
+	// empty for every other task.
+	LegacyID string `json:"legacy_id"`
 }
 
 // SourceView is the JSON shape of where a finding was observed.
@@ -74,7 +77,8 @@ func View(t *task.Task) TaskView {
 				Branch: t.Meta.Source.Branch,
 				Commit: t.Meta.Source.Commit,
 			},
-			Refs: nonNil(t.Meta.Refs),
+			Refs:     nonNil(t.Meta.Refs),
+			LegacyID: t.Meta.LegacyID,
 		},
 		File: filepath.Base(t.Path),
 	}

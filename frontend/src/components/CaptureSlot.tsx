@@ -9,7 +9,7 @@ interface CaptureSlotProps {
   status: string;
   all: TaskView[];
   onCreated: () => void;
-  onOpen: (id: number) => void;
+  onOpen: (id: string) => void;
   onOpenFullForm: (parsed: ParsedDraft) => void;
   showToast: (spec: ToastSpec) => void;
 }

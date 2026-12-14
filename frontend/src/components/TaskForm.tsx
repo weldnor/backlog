@@ -32,7 +32,7 @@ interface TaskFormProps {
   /** Call after any successful create so the board/list refetches. */
   onCreated: () => void;
   /** Opens a task's detail — used by the create toast's "Open". */
-  onOpen: (id: number) => void;
+  onOpen: (id: string) => void;
   showToast: (spec: ToastSpec) => void;
 }
 

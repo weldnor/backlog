@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { TaskView } from "../api";
 import { TaskModal } from "./TaskModal";
 
-function task(over: Partial<TaskView> & { id: number; title: string }): TaskView {
+function task(over: Partial<TaskView> & { id: string; title: string }): TaskView {
   return {
     status: "todo",
     priority: "medium",
@@ -26,10 +26,10 @@ function task(over: Partial<TaskView> & { id: number; title: string }): TaskView
   };
 }
 
-const otherTasks = [task({ id: 8, title: "Add fuzzy search", status: "done" })];
+const otherTasks = [task({ id: "8", title: "Add fuzzy search", status: "done" })];
 
 function setup(over: Partial<TaskView> = {}) {
-  const t = task({ id: 17, title: "Card covers on the board view", ...over });
+  const t = task({ id: "17", title: "Card covers on the board view", ...over });
   const onPatch = vi.fn().mockResolvedValue(undefined);
   const onDelete = vi.fn();
   const onOpenLink = vi.fn();
@@ -133,21 +133,21 @@ describe("TaskModal", () => {
     await user.type(screen.getByLabelText("Search tasks to link"), "fuzzy");
     await user.click(screen.getByRole("option", { name: /Add fuzzy search/ }));
 
-    expect(onPatch).toHaveBeenCalledWith({ links: [{ type: "related", id: 8 }] });
+    expect(onPatch).toHaveBeenCalledWith({ links: [{ type: "related", id: "8" }] });
   });
 
   it("opens a linked task when its title is clicked", async () => {
     const user = userEvent.setup();
-    const { onOpenLink } = setup({ links: [{ type: "blocks", id: 8 }] });
+    const { onOpenLink } = setup({ links: [{ type: "blocks", id: "8" }] });
 
     await user.click(screen.getByRole("button", { name: "Add fuzzy search" }));
 
-    expect(onOpenLink).toHaveBeenCalledWith(8);
+    expect(onOpenLink).toHaveBeenCalledWith("8");
   });
 
   it("removes a link and PATCHes without it", async () => {
     const user = userEvent.setup();
-    const { onPatch } = setup({ links: [{ type: "blocks", id: 8 }] });
+    const { onPatch } = setup({ links: [{ type: "blocks", id: "8" }] });
 
     await user.click(screen.getByRole("button", { name: /Remove blocks link/ }));
 

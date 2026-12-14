@@ -13,7 +13,7 @@ import (
 
 // clean is a task file with nothing wrong with it.
 const clean = `---
-id: 1
+id: t0001
 title: A clean task
 status: todo
 priority: high
@@ -34,6 +34,7 @@ func newBacklog(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(task.UseSequentialIDsForTest())
 	return st
 }
 
@@ -117,7 +118,7 @@ func messages(report *Report) []string {
 
 func TestCleanBacklog(t *testing.T) {
 	st := newBacklog(t)
-	writeTask(t, st, "001-a-clean-task.md", clean)
+	writeTask(t, st, "t0001-a-clean-task.md", clean)
 
 	report := run(t, st, Options{})
 	if !report.OK() || report.Errors != 0 || report.Warnings != 0 {
@@ -129,7 +130,7 @@ func TestWarningsDoNotFailUnlessStrict(t *testing.T) {
 	st := newBacklog(t)
 	// An unknown top-level field is author-owned territory: a warning, not an
 	// error.
-	writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: todo\nowner: someone", 1))
+	writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: todo\nowner: someone", 1))
 
 	report := run(t, st, Options{})
 	if !report.OK() {
@@ -154,9 +155,9 @@ func TestWarningsDoNotFailUnlessStrict(t *testing.T) {
 
 func TestErrorAndWarningReportedTogether(t *testing.T) {
 	st := newBacklog(t)
-	writeTask(t, st, "001-not-valid.md", "not a task file at all\n")
-	writeTask(t, st, "002-drifted-name.md", strings.Replace(
-		strings.Replace(clean, "id: 1", "id: 2", 1), "title: A clean task", "title: A different title", 1))
+	writeTask(t, st, "t0001-not-valid.md", "not a task file at all\n")
+	writeTask(t, st, "t0002-drifted-name.md", strings.Replace(
+		strings.Replace(clean, "id: t0001", "id: t0002", 1), "title: A clean task", "title: A different title", 1))
 
 	report := run(t, st, Options{})
 	if report.Errors != 1 {
@@ -204,66 +205,66 @@ func TestPerFileChecks(t *testing.T) {
 	}{
 		{
 			name:     "unparseable frontmatter",
-			file:     "001-broken.md",
-			content:  "---\nid: 1\ntitle: [unclosed\n---\n",
+			file:     "t0001-broken.md",
+			content:  "---\nid: t0001\ntitle: [unclosed\n---\n",
 			severity: "error",
 			message:  "not valid YAML",
 		},
 		{
 			name:     "no frontmatter at all",
-			file:     "001-broken.md",
+			file:     "t0001-broken.md",
 			content:  "just markdown\n",
 			severity: "error",
 			message:  "frontmatter",
 		},
 		{
 			name:     "missing title",
-			file:     "001-x.md",
-			content:  "---\nid: 1\nstatus: todo\ntags: []\n---\n",
+			file:     "t0001-x.md",
+			content:  "---\nid: t0001\nstatus: todo\ntags: []\n---\n",
 			severity: "error",
 			message:  "title is missing",
 		},
 		{
 			name:     "tags is not a list",
-			file:     "001-x.md",
-			content:  "---\nid: 1\ntitle: x\nstatus: todo\ntags: bug\n---\n",
+			file:     "t0001-x.md",
+			content:  "---\nid: t0001\ntitle: x\nstatus: todo\ntags: bug\n---\n",
 			severity: "error",
 			message:  "tags must be a list",
 		},
 		{
 			name:     "empty tag",
-			file:     "001-x.md",
-			content:  "---\nid: 1\ntitle: x\nstatus: todo\ntags:\n  - \"\"\n---\n",
+			file:     "t0001-x.md",
+			content:  "---\nid: t0001\ntitle: x\nstatus: todo\ntags:\n  - \"\"\n---\n",
 			severity: "error",
 			message:  "tags contains an empty entry",
 		},
 		{
 			name:     "timestamp is not RFC 3339",
-			file:     "001-x.md",
-			content:  "---\nid: 1\ntitle: x\nstatus: todo\ntags: []\nmetadata:\n  schema: 1\n  created: whenever\n---\n",
+			file:     "t0001-x.md",
+			content:  "---\nid: t0001\ntitle: x\nstatus: todo\ntags: []\nmetadata:\n  schema: 1\n  created: whenever\n---\n",
 			severity: "error",
 			message:  "not a valid RFC 3339",
 		},
 		{
 			name:     "misspelled metadata key",
-			file:     "001-x.md",
-			content:  "---\nid: 1\ntitle: x\nstatus: todo\ntags: []\nmetadata:\n  schema: 1\n  creted: 2026-08-30T20:59:51Z\n---\n",
+			file:     "t0001-x.md",
+			content:  "---\nid: t0001\ntitle: x\nstatus: todo\ntags: []\nmetadata:\n  schema: 1\n  creted: 2026-08-30T20:59:51Z\n---\n",
 			severity: "error",
 			message:  "did you mean created?",
 		},
 		{
 			name:     "unrecognised top-level field",
-			file:     "001-x.md",
+			file:     "t0001-x.md",
 			content:  strings.Replace(clean, "status: todo", "status: todo\nowner: someone", 1),
 			severity: "warning",
 			message:  "owner is not a field the CLI understands",
 		},
 		{
 			name:     "identifier disagrees with the file name",
-			file:     "007-x.md",
-			content:  "---\nid: 3\ntitle: x\nstatus: todo\ntags: []\nmetadata:\n  schema: 1\n  created: 2026-08-30T20:59:51Z\n  refs: []\n---\n",
+			file:     "t0007-x.md",
+			content:  "---\nid: t0003\ntitle: x\nstatus: todo\ntags: []\nmetadata:\n  schema: 1\n  created: 2026-08-30T20:59:51Z\n  refs: []\n---\n",
 			severity: "error",
-			message:  "the file name says id 7 but the frontmatter says 3",
+			message:  "the file name says id t0007 but the frontmatter says t0003",
 		},
 	}
 
@@ -286,13 +287,13 @@ func TestPerFileChecks(t *testing.T) {
 func TestCrossFileChecks(t *testing.T) {
 	t.Run("duplicate identifier", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", clean)
-		writeTask(t, st, "001-a-copy.md", strings.Replace(clean, "title: A clean task", "title: A copy", 1))
+		writeTask(t, st, "t0001-a-clean-task.md", clean)
+		writeTask(t, st, "t0001-a-copy.md", strings.Replace(clean, "title: A clean task", "title: A copy", 1))
 
 		report := run(t, st, Options{})
 		var named int
 		for _, f := range report.Findings {
-			if strings.Contains(f.Message, "identifier 1 is used by more than one task") {
+			if strings.Contains(f.Message, "identifier t0001 is used by more than one task") {
 				named++
 				if f.Repairable {
 					t.Error("renumbering is a judgement call and must not be repairable")
@@ -307,7 +308,7 @@ func TestCrossFileChecks(t *testing.T) {
 
 	t.Run("slug drifted from the title", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-the-old-title.md", clean)
+		writeTask(t, st, "t0001-the-old-title.md", clean)
 		report := run(t, st, Options{})
 		f := mustFind(t, report, "no longer matches the title")
 		if f.Severity != "warning" || !f.Repairable {
@@ -317,9 +318,9 @@ func TestCrossFileChecks(t *testing.T) {
 
 	t.Run("a task in the folder for its status is not flagged", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: done", 1))
-		writeTask(t, st, "002-a-clean-task.md", strings.Replace(
-			strings.Replace(clean, "id: 1", "id: 2", 1),
+		writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: done", 1))
+		writeTask(t, st, "t0002-a-clean-task.md", strings.Replace(
+			strings.Replace(clean, "id: t0001", "id: t0002", 1),
 			"status: todo", "status: declined\nreason: not worth the churn", 1))
 		report := run(t, st, Options{})
 		if !report.OK() || report.Errors != 0 || report.Warnings != 0 {
@@ -329,7 +330,7 @@ func TestCrossFileChecks(t *testing.T) {
 
 	t.Run("a leftover status field that disagrees with the folder", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTaskAsIs(t, st, task.StatusTodo, "001-a-clean-task.md",
+		writeTaskAsIs(t, st, task.StatusTodo, "t0001-a-clean-task.md",
 			strings.Replace(clean, "status: todo", "status: done", 1))
 		report := run(t, st, Options{})
 		f := mustFind(t, report, `the status field says "done" but the file is in tasks/todo/, so the task's status is todo`)
@@ -343,7 +344,7 @@ func TestCrossFileChecks(t *testing.T) {
 
 	t.Run("a leftover status field that agrees with the folder", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTaskAsIs(t, st, task.StatusTodo, "001-a-clean-task.md", clean)
+		writeTaskAsIs(t, st, task.StatusTodo, "t0001-a-clean-task.md", clean)
 		report := run(t, st, Options{})
 		f := mustFind(t, report, "the status field is no longer used: the folder tasks/todo/ is the task's status")
 		if f.Severity != "warning" || !f.Repairable || !report.OK() {
@@ -353,7 +354,7 @@ func TestCrossFileChecks(t *testing.T) {
 
 	t.Run("a file moved between folders by hand is not misplaced", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: doing", 1))
+		writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean, "status: todo", "status: doing", 1))
 		report := run(t, st, Options{})
 		if len(report.Findings) != 0 {
 			t.Errorf("a task in a status folder without a status field produced %v", messages(report))
@@ -367,7 +368,7 @@ func TestCrossFileChecks(t *testing.T) {
 		} {
 			t.Run(name, func(t *testing.T) {
 				st := newBacklog(t)
-				writeLegacyTask(t, st, "001-a-clean-task.md", content)
+				writeLegacyTask(t, st, "t0001-a-clean-task.md", content)
 				report := run(t, st, Options{})
 				if report.Errors == 0 {
 					t.Errorf("no error for an old-layout file without a usable status: %v", messages(report))
@@ -382,7 +383,7 @@ func TestCrossFileChecks(t *testing.T) {
 
 	t.Run("a task in the old flat layout", func(t *testing.T) {
 		st := newBacklog(t)
-		writeLegacyTask(t, st, "001-a-clean-task.md", clean)
+		writeLegacyTask(t, st, "t0001-a-clean-task.md", clean)
 		report := run(t, st, Options{})
 		f := mustFind(t, report, "old file layout")
 		if f.Severity != "warning" || !f.Repairable {
@@ -405,7 +406,7 @@ func TestCrossFileChecks(t *testing.T) {
 
 func TestReferencesAreCheckedButNotResolved(t *testing.T) {
 	st := newBacklog(t)
-	writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean,
+	writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean,
 		"  refs: []", "  refs:\n    - openspec:add-auth\n    - https://example.invalid/issues/9\n    - anything at all", 1))
 
 	report := run(t, st, Options{})
@@ -414,7 +415,7 @@ func TestReferencesAreCheckedButNotResolved(t *testing.T) {
 	}
 
 	st2 := newBacklog(t)
-	writeTask(t, st2, "001-a-clean-task.md", strings.Replace(clean,
+	writeTask(t, st2, "t0001-a-clean-task.md", strings.Replace(clean,
 		"  refs: []", "  refs:\n    - \"\"", 1))
 	report2 := run(t, st2, Options{})
 	f := mustFind(t, report2, "empty reference")
@@ -426,10 +427,10 @@ func TestReferencesAreCheckedButNotResolved(t *testing.T) {
 func TestLinkChecks(t *testing.T) {
 	t.Run("dangling target is a warning", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean,
-			"metadata:", "links:\n  - type: blocks\n    id: 99\nmetadata:", 1))
+		writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean,
+			"metadata:", "links:\n  - type: blocks\n    id: t0099\nmetadata:", 1))
 		report := run(t, st, Options{})
-		f := mustFind(t, report, "task 99 (blocks) which does not exist")
+		f := mustFind(t, report, "task t0099 (blocks) which does not exist")
 		if f.Severity != "warning" || f.Repairable {
 			t.Errorf("finding = %+v, want a non-repairable warning", f)
 		}
@@ -437,13 +438,13 @@ func TestLinkChecks(t *testing.T) {
 
 	t.Run("missing reciprocal link is a warning", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean,
-			"metadata:", "links:\n  - type: blocks\n    id: 2\nmetadata:", 1))
-		writeTask(t, st, "002-b.md", strings.Replace(strings.Replace(clean, "id: 1", "id: 2", 1),
+		writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean,
+			"metadata:", "links:\n  - type: blocks\n    id: t0002\nmetadata:", 1))
+		writeTask(t, st, "t0002-b.md", strings.Replace(strings.Replace(clean, "id: t0001", "id: t0002", 1),
 			"title: A clean task", "title: B", 1))
 
 		report := run(t, st, Options{})
-		f := mustFind(t, report, "task 2 does not link back with blocked-by")
+		f := mustFind(t, report, "task t0002 does not link back with blocked-by")
 		if f.Severity != "warning" || f.Repairable {
 			t.Errorf("finding = %+v, want a non-repairable warning: reciprocating means writing the other file, which is that file's author's decision", f)
 		}
@@ -451,11 +452,11 @@ func TestLinkChecks(t *testing.T) {
 
 	t.Run("reciprocal link satisfies the check", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean,
-			"metadata:", "links:\n  - type: blocks\n    id: 2\nmetadata:", 1))
-		writeTask(t, st, "002-b.md", strings.Replace(strings.Replace(strings.Replace(clean, "id: 1", "id: 2", 1),
+		writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean,
+			"metadata:", "links:\n  - type: blocks\n    id: t0002\nmetadata:", 1))
+		writeTask(t, st, "t0002-b.md", strings.Replace(strings.Replace(strings.Replace(clean, "id: t0001", "id: t0002", 1),
 			"title: A clean task", "title: B", 1),
-			"metadata:", "links:\n  - type: blocked-by\n    id: 1\nmetadata:", 1))
+			"metadata:", "links:\n  - type: blocked-by\n    id: t0001\nmetadata:", 1))
 
 		report := run(t, st, Options{})
 		if _, ok := find(report, "does not link back"); ok {
@@ -465,19 +466,19 @@ func TestLinkChecks(t *testing.T) {
 
 	t.Run("related is checked for reciprocity too", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean,
-			"metadata:", "links:\n  - type: related\n    id: 2\nmetadata:", 1))
-		writeTask(t, st, "002-b.md", strings.Replace(strings.Replace(clean, "id: 1", "id: 2", 1),
+		writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean,
+			"metadata:", "links:\n  - type: related\n    id: t0002\nmetadata:", 1))
+		writeTask(t, st, "t0002-b.md", strings.Replace(strings.Replace(clean, "id: t0001", "id: t0002", 1),
 			"title: A clean task", "title: B", 1))
 
 		report := run(t, st, Options{})
-		mustFind(t, report, "task 2 does not link back with related")
+		mustFind(t, report, "task t0002 does not link back with related")
 	})
 
 	t.Run("self-link is an error, not a dangling or missing-reciprocal warning", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean,
-			"metadata:", "links:\n  - type: related\n    id: 1\nmetadata:", 1))
+		writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean,
+			"metadata:", "links:\n  - type: related\n    id: t0001\nmetadata:", 1))
 		report := run(t, st, Options{})
 		f := mustFind(t, report, "links to itself")
 		if f.Severity != "error" {
@@ -488,7 +489,7 @@ func TestLinkChecks(t *testing.T) {
 
 func TestFixIsOptIn(t *testing.T) {
 	st := newBacklog(t)
-	path := writeTask(t, st, "001-the-old-title.md", clean)
+	path := writeTask(t, st, "t0001-the-old-title.md", clean)
 	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -510,13 +511,13 @@ func TestFixIsOptIn(t *testing.T) {
 func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 	t.Run("renames a drifted file name", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-the-old-title.md", clean)
+		writeTask(t, st, "t0001-the-old-title.md", clean)
 
 		report := run(t, st, Options{Fix: true})
-		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusTodo), "001-a-clean-task.md")); err != nil {
+		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusTodo), "t0001-a-clean-task.md")); err != nil {
 			t.Fatalf("the file was not renamed: %v", err)
 		}
-		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusTodo), "001-the-old-title.md")); !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusTodo), "t0001-the-old-title.md")); !os.IsNotExist(err) {
 			t.Error("the old name was left behind")
 		}
 		if len(report.Repairs) == 0 || !strings.Contains(strings.Join(report.Repairs, " "), "renamed") {
@@ -529,7 +530,7 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 
 	t.Run("removes a leftover status field that agrees with the folder", func(t *testing.T) {
 		st := newBacklog(t)
-		path := writeTaskAsIs(t, st, task.StatusTodo, "001-a-clean-task.md", strings.Replace(clean, "schema: 2", "schema: 1", 1))
+		path := writeTaskAsIs(t, st, task.StatusTodo, "t0001-a-clean-task.md", strings.Replace(clean, "schema: 2", "schema: 1", 1))
 
 		report := run(t, st, Options{Fix: true})
 		got := readFile(t, path)
@@ -546,11 +547,11 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 
 	t.Run("the folder wins over a disagreeing status field", func(t *testing.T) {
 		st := newBacklog(t)
-		path := writeTaskAsIs(t, st, task.StatusTodo, "001-a-clean-task.md",
+		path := writeTaskAsIs(t, st, task.StatusTodo, "t0001-a-clean-task.md",
 			strings.Replace(clean, "status: todo", "status: done", 1))
 
 		report := run(t, st, Options{Fix: true})
-		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusDone), "001-a-clean-task.md")); !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(st.StatusPath(task.StatusDone), "t0001-a-clean-task.md")); !os.IsNotExist(err) {
 			t.Error("the file was moved to the folder the field named")
 		}
 		if got := readFile(t, path); strings.Contains(got, "status:") {
@@ -566,15 +567,15 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 
 	t.Run("moves old-layout tasks into status folders", func(t *testing.T) {
 		st := newBacklog(t)
-		writeLegacyTask(t, st, "001-a-clean-task.md", clean)
-		writeLegacyTask(t, st, "002-a-clean-task.md", strings.Replace(
-			strings.Replace(clean, "id: 1", "id: 2", 1),
+		writeLegacyTask(t, st, "t0001-a-clean-task.md", clean)
+		writeLegacyTask(t, st, "t0002-a-clean-task.md", strings.Replace(
+			strings.Replace(clean, "id: t0001", "id: t0002", 1),
 			"status: todo", "status: declined\nreason: not worth the churn", 1))
 
 		report := run(t, st, Options{Fix: true})
 		for _, want := range []string{
-			filepath.Join(st.StatusPath(task.StatusTodo), "001-a-clean-task.md"),
-			filepath.Join(st.StatusPath(task.StatusDeclined), "002-a-clean-task.md"),
+			filepath.Join(st.StatusPath(task.StatusTodo), "t0001-a-clean-task.md"),
+			filepath.Join(st.StatusPath(task.StatusDeclined), "t0002-a-clean-task.md"),
 		} {
 			if _, err := os.Stat(want); err != nil {
 				t.Errorf("not moved: %v", err)
@@ -590,7 +591,7 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 
 	t.Run("adds a missing format version", func(t *testing.T) {
 		st := newBacklog(t)
-		path := writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "  schema: 1\n", "", 1))
+		path := writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean, "  schema: 1\n", "", 1))
 
 		run(t, st, Options{Fix: true})
 		if got := readFile(t, path); !strings.Contains(got, "schema: 2") {
@@ -600,7 +601,7 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 
 	t.Run("normalises timestamp formatting", func(t *testing.T) {
 		st := newBacklog(t)
-		path := writeTask(t, st, "001-a-clean-task.md",
+		path := writeTask(t, st, "t0001-a-clean-task.md",
 			strings.Replace(clean, "created: 2026-08-30T20:59:51Z", "created: 2026-08-30 20:59:51", 1))
 
 		run(t, st, Options{Fix: true})
@@ -611,7 +612,7 @@ func TestFixRepairsTheUnambiguousFindings(t *testing.T) {
 
 	t.Run("de-duplicates tags", func(t *testing.T) {
 		st := newBacklog(t)
-		path := writeTask(t, st, "001-a-clean-task.md",
+		path := writeTask(t, st, "t0001-a-clean-task.md",
 			strings.Replace(clean, "  - bug\n", "  - bug\n  - bug\n", 1))
 
 		run(t, st, Options{Fix: true})
@@ -627,22 +628,22 @@ func TestFixLeavesAmbiguousFindingsAlone(t *testing.T) {
 		st := newBacklog(t)
 		// Both also have drifted names, so a repair would be visible if one
 		// were attempted.
-		a := writeTask(t, st, "001-old-name-one.md", clean)
-		b := writeTask(t, st, "001-old-name-two.md", strings.Replace(clean, "title: A clean task", "title: A copy", 1))
+		a := writeTask(t, st, "t0001-old-name-one.md", clean)
+		b := writeTask(t, st, "t0001-old-name-two.md", strings.Replace(clean, "title: A clean task", "title: A copy", 1))
 		beforeA, beforeB := readFile(t, a), readFile(t, b)
 
 		report := run(t, st, Options{Fix: true})
 		if readFile(t, a) != beforeA || readFile(t, b) != beforeB {
 			t.Error("a task with a duplicate identifier was modified")
 		}
-		if _, ok := find(report, "identifier 1 is used by more than one task"); !ok {
+		if _, ok := find(report, "identifier t0001 is used by more than one task"); !ok {
 			t.Errorf("the duplicate is no longer reported: %v", messages(report))
 		}
 	})
 
 	t.Run("unparseable frontmatter", func(t *testing.T) {
 		st := newBacklog(t)
-		path := writeTask(t, st, "001-broken.md", "---\nid: 1\ntitle: [unclosed\n---\n")
+		path := writeTask(t, st, "t0001-broken.md", "---\nid: t0001\ntitle: [unclosed\n---\n")
 		before := readFile(t, path)
 
 		report := run(t, st, Options{Fix: true})
@@ -656,7 +657,7 @@ func TestFixLeavesAmbiguousFindingsAlone(t *testing.T) {
 
 	t.Run("an old-layout file with an invalid status is left alone", func(t *testing.T) {
 		st := newBacklog(t)
-		path := writeLegacyTask(t, st, "001-old-name.md", strings.Replace(clean, "status: todo", "status: blocked", 1))
+		path := writeLegacyTask(t, st, "t0001-old-name.md", strings.Replace(clean, "status: todo", "status: blocked", 1))
 		before := readFile(t, path)
 
 		run(t, st, Options{Fix: true})
@@ -668,8 +669,8 @@ func TestFixLeavesAmbiguousFindingsAlone(t *testing.T) {
 
 func TestFindingsAreGroupedByFile(t *testing.T) {
 	st := newBacklog(t)
-	writeTask(t, st, "002-b.md", "---\nid: 2\ntitle: b\nstatus: nope\ntags: []\n---\n")
-	writeTask(t, st, "001-a.md", "---\nid: 1\ntitle: a\nstatus: nope\ntags: []\n---\n")
+	writeTask(t, st, "t0002-b.md", "---\nid: t0002\ntitle: b\nstatus: nope\ntags: []\n---\n")
+	writeTask(t, st, "t0001-a.md", "---\nid: t0001\ntitle: a\nstatus: nope\ntags: []\n---\n")
 
 	report := run(t, st, Options{})
 	seen := map[string]bool{}
@@ -737,7 +738,7 @@ func TestPriorityChecks(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			st := newBacklog(t)
-			writeTask(t, st, "001-a-clean-task.md", c.content)
+			writeTask(t, st, "t0001-a-clean-task.md", c.content)
 
 			report := run(t, st, Options{})
 			f := mustFind(t, report, c.message)
@@ -761,7 +762,7 @@ func TestPriorityChecks(t *testing.T) {
 
 func TestFixAddsAMissingPriority(t *testing.T) {
 	st := newBacklog(t)
-	path := writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "priority: high\n", "", 1))
+	path := writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(clean, "priority: high\n", "", 1))
 
 	report := run(t, st, Options{Fix: true})
 	got := readFile(t, path)
@@ -784,7 +785,7 @@ func TestFixAddsAMissingPriority(t *testing.T) {
 func TestFixLeavesAnUnrecognisedPriorityAlone(t *testing.T) {
 	st := newBacklog(t)
 	content := strings.Replace(clean, "priority: high", "priority: urgent", 1)
-	path := writeTask(t, st, "001-a-clean-task.md", content)
+	path := writeTask(t, st, "t0001-a-clean-task.md", content)
 	before := readFile(t, path)
 
 	report := run(t, st, Options{Fix: true})
@@ -828,7 +829,7 @@ func TestReasonChecks(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			st := newBacklog(t)
-			writeTask(t, st, "001-a-clean-task.md", c.content)
+			writeTask(t, st, "t0001-a-clean-task.md", c.content)
 
 			report := run(t, st, Options{})
 			f := mustFind(t, report, c.message)
@@ -848,7 +849,7 @@ func TestReasonChecks(t *testing.T) {
 
 	t.Run("a declined task with a reason is clean", func(t *testing.T) {
 		st := newBacklog(t)
-		writeTask(t, st, "001-a-clean-task.md",
+		writeTask(t, st, "t0001-a-clean-task.md",
 			strings.Replace(declined, "priority: high", "priority: high\nreason: the cost outweighs the benefit", 1))
 
 		report := run(t, st, Options{})
@@ -860,7 +861,7 @@ func TestReasonChecks(t *testing.T) {
 
 func TestDeclinedTaskInItsFolderIsNotFlagged(t *testing.T) {
 	st := newBacklog(t)
-	writeTask(t, st, "001-a-clean-task.md", strings.Replace(
+	writeTask(t, st, "t0001-a-clean-task.md", strings.Replace(
 		strings.Replace(clean, "status: todo", "status: declined", 1),
 		"priority: high", "priority: high\nreason: not worth the churn", 1))
 
@@ -874,7 +875,7 @@ func TestFixLeavesTheReasonPairingAlone(t *testing.T) {
 	t.Run("does not invent a reason", func(t *testing.T) {
 		st := newBacklog(t)
 		content := strings.Replace(clean, "status: todo", "status: declined", 1)
-		path := writeTask(t, st, "001-a-clean-task.md", content)
+		path := writeTask(t, st, "t0001-a-clean-task.md", content)
 		before := readFile(t, path)
 
 		report := run(t, st, Options{Fix: true})
@@ -889,7 +890,7 @@ func TestFixLeavesTheReasonPairingAlone(t *testing.T) {
 	t.Run("does not delete a misplaced reason", func(t *testing.T) {
 		st := newBacklog(t)
 		content := strings.Replace(clean, "priority: high", "priority: high\nreason: not worth it", 1)
-		path := writeTask(t, st, "001-a-clean-task.md", content)
+		path := writeTask(t, st, "t0001-a-clean-task.md", content)
 		before := readFile(t, path)
 
 		report := run(t, st, Options{Fix: true})
@@ -903,5 +904,44 @@ func TestFixLeavesTheReasonPairingAlone(t *testing.T) {
 		if f := mustFind(t, report, "a reason applies only to a declined task"); f.Severity != "error" {
 			t.Errorf("severity = %q, want error", f.Severity)
 		}
+	})
+}
+
+func TestFormatFindings(t *testing.T) {
+	t.Run("an old backlog is told to migrate", func(t *testing.T) {
+		st := newBacklog(t)
+		if err := os.Remove(st.ConfigPath()); err != nil {
+			t.Fatal(err)
+		}
+		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "id: t0001", "id: 1", 1))
+		report := run(t, st, Options{})
+		f := mustFind(t, report, "run 'backlog migrate'")
+		if f.Severity != "warning" || f.Repairable || f.File != ".backlog/config.yaml" {
+			t.Errorf("finding = %+v", f)
+		}
+		if !report.OK() {
+			t.Error("an unmigrated backlog fails validation; it must only warn")
+		}
+	})
+	t.Run("a sequential number in a migrated backlog", func(t *testing.T) {
+		st := newBacklog(t)
+		writeTask(t, st, "001-a-clean-task.md", strings.Replace(clean, "id: t0001", "id: 1", 1))
+		mustFind(t, run(t, st, Options{}), "1 task(s) carry a sequential number")
+	})
+	t.Run("a newer format is an error", func(t *testing.T) {
+		st := newBacklog(t)
+		if err := st.WriteConfig(store.RepoVersion + 1); err != nil {
+			t.Fatal(err)
+		}
+		if f := mustFind(t, run(t, st, Options{}), "newer than this build"); f.Severity != "error" {
+			t.Errorf("finding = %+v", f)
+		}
+	})
+	t.Run("an old number recorded twice", func(t *testing.T) {
+		st := newBacklog(t)
+		withLegacy := strings.Replace(clean, "  refs: []\n", "  refs: []\n  legacy-id: 4\n", 1)
+		writeTask(t, st, "t0001-a-clean-task.md", withLegacy)
+		writeTask(t, st, "t0002-a-clean-task.md", strings.Replace(withLegacy, "id: t0001", "id: t0002", 1))
+		mustFind(t, run(t, st, Options{}), "metadata.legacy-id 4 is recorded on more than one task")
 	})
 }

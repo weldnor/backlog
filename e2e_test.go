@@ -74,6 +74,18 @@ func backlog(t *testing.T, dir string, args ...string) cliResult {
 	return cliResult{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
+// addTask runs `backlog add` with args and returns the identifier the new
+// task was given: a random one, which a test cannot know in advance.
+func addTask(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	var created taskJSON
+	unmarshal(t, mustBacklog(t, dir, append(append([]string{"add"}, args...), "--json")...), &created)
+	if created.ID == "" {
+		t.Fatalf("add %v reported no identifier", args)
+	}
+	return created.ID
+}
+
 func mustBacklog(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	got := backlog(t, dir, args...)
@@ -107,7 +119,7 @@ func gitProject(t *testing.T) string {
 }
 
 type taskJSON struct {
-	ID          int      `json:"id"`
+	ID          string   `json:"id"`
 	Title       string   `json:"title"`
 	Status      string   `json:"status"`
 	Priority    string   `json:"priority"`
@@ -140,14 +152,14 @@ func TestCaptureThroughToDone(t *testing.T) {
 	if err := os.MkdirAll(nested, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustBacklog(t, nested, "add", "Race in session cache",
+	id := addTask(t, nested, "Race in session cache",
 		"--description", "Two goroutines write the map without a lock.",
 		"--tag", "bug", "--tag", "concurrency",
 		"--file", "internal/session/cache.go")
 
 	// Provenance was recorded automatically.
 	var created taskJSON
-	unmarshal(t, mustBacklog(t, dir, "show", "1", "--json"), &created)
+	unmarshal(t, mustBacklog(t, dir, "show", id, "--json"), &created)
 	if created.Metadata.Source.Branch != "trunk" {
 		t.Errorf("branch = %q, want trunk", created.Metadata.Source.Branch)
 	}
@@ -167,7 +179,7 @@ func TestCaptureThroughToDone(t *testing.T) {
 		} `json:"matches"`
 	}
 	unmarshal(t, mustBacklog(t, dir, "search", "session cache", "--json"), &results)
-	if len(results) != 1 || results[0].Task.ID != 1 {
+	if len(results) != 1 || results[0].Task.ID != id {
 		t.Fatalf("search returned %d results, want the captured task", len(results))
 	}
 	if results[0].Matches[0].Field != "title" {
@@ -175,14 +187,14 @@ func TestCaptureThroughToDone(t *testing.T) {
 	}
 
 	// Work starts.
-	mustBacklog(t, dir, "set", "1", "doing")
-	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "doing", "001-race-in-session-cache.md")); err != nil {
+	mustBacklog(t, dir, "set", id, "doing")
+	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "doing", id+"-race-in-session-cache.md")); err != nil {
 		t.Errorf("a task in progress is not in tasks/doing/: %v", err)
 	}
 
 	// Work finishes, with a link back to wherever it was done.
-	mustBacklog(t, dir, "set", "1", "done", "--ref", "change:fix-session-cache")
-	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "done", "001-race-in-session-cache.md")); err != nil {
+	mustBacklog(t, dir, "set", id, "done", "--ref", "change:fix-session-cache")
+	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "done", id+"-race-in-session-cache.md")); err != nil {
 		t.Fatalf("a done task is not in tasks/done/: %v", err)
 	}
 
@@ -195,7 +207,7 @@ func TestCaptureThroughToDone(t *testing.T) {
 		t.Errorf("a done task appears under `list todo`:\n%s", out)
 	}
 	var done taskJSON
-	unmarshal(t, mustBacklog(t, dir, "show", "1", "--json"), &done)
+	unmarshal(t, mustBacklog(t, dir, "show", id, "--json"), &done)
 	if done.Status != "done" {
 		t.Errorf("status = %q", done.Status)
 	}
@@ -215,9 +227,9 @@ func TestCaptureThroughToDone(t *testing.T) {
 func TestFreshBacklogValidatesCleanAndCorruptionIsCaught(t *testing.T) {
 	dir := t.TempDir()
 	mustBacklog(t, dir, "init")
-	mustBacklog(t, dir, "add", "A well formed finding", "--tag", "bug")
-	mustBacklog(t, dir, "add", "Another one")
-	mustBacklog(t, dir, "set", "2", "done")
+	first := addTask(t, dir, "A well formed finding", "--tag", "bug")
+	second := addTask(t, dir, "Another one")
+	mustBacklog(t, dir, "set", second, "done")
 
 	t.Run("clean", func(t *testing.T) {
 		got := backlog(t, dir, "validate")
@@ -239,8 +251,9 @@ func TestFreshBacklogValidatesCleanAndCorruptionIsCaught(t *testing.T) {
 		write(t, filepath.Join(tasks, "004-mangled.md"),
 			"---\nid: 4\ntitle: Mangled\nstatus: blocked\ntags: []\nmetadata:\n  schema: 1\n  creted: 2026-08-30T20:59:51Z\n---\n")
 		// One whose identifier collides with an existing task.
-		write(t, filepath.Join(tasks, "001-a-copy.md"),
-			"---\nid: 1\ntitle: A copy\nstatus: todo\ntags: []\nmetadata:\n  schema: 1\n  created: 2026-08-30T20:59:51Z\n  refs: []\n---\n")
+		copyName := first + "-a-copy.md"
+		write(t, filepath.Join(tasks, copyName),
+			"---\nid: "+first+"\ntitle: A copy\nstatus: todo\ntags: []\nmetadata:\n  schema: 1\n  created: 2026-08-30T20:59:51Z\n  refs: []\n---\n")
 		// And a file that has no business being there.
 		write(t, filepath.Join(tasks, "scratch.txt"), "notes\n")
 
@@ -268,7 +281,7 @@ func TestFreshBacklogValidatesCleanAndCorruptionIsCaught(t *testing.T) {
 			"not valid YAML",                    // 003, unreadable
 			"the status field says \"blocked\"", // 004, leftover status field
 			"did you mean created?",             // 004, misspelled tool-owned key
-			"used by more than one task",        // 001, duplicate identifier
+			"used by more than one task",        // the copy, duplicate identifier
 			"not a task file",                   // scratch.txt
 		}
 		for _, w := range want {
@@ -292,7 +305,7 @@ func TestFreshBacklogValidatesCleanAndCorruptionIsCaught(t *testing.T) {
 		if read(t, filepath.Join(tasks, "003-unreadable.md")) != before {
 			t.Error("--fix rewrote a file it could not parse")
 		}
-		if _, err := os.Stat(filepath.Join(tasks, "001-a-copy.md")); err != nil {
+		if _, err := os.Stat(filepath.Join(tasks, copyName)); err != nil {
 			t.Error("--fix moved a task with a duplicate identifier")
 		}
 	})
@@ -325,10 +338,10 @@ func TestParallelProcessesGetDistinctIdentifiers(t *testing.T) {
 	if len(tasks) != n {
 		t.Fatalf("got %d tasks, want %d — a write was lost", len(tasks), n)
 	}
-	seen := map[int]bool{}
+	seen := map[string]bool{}
 	for _, task := range tasks {
 		if seen[task.ID] {
-			t.Errorf("identifier %d was allocated twice", task.ID)
+			t.Errorf("identifier %s was allocated twice", task.ID)
 		}
 		seen[task.ID] = true
 	}
@@ -396,7 +409,7 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 
 	// It is on disk as an author-owned field, right after the title; the
 	// status is the folder the file is in, not a line in it.
-	onDisk := read(t, filepath.Join(dir, ".backlog", "tasks", "new", "002-data-loss-on-retry.md"))
+	onDisk := read(t, filepath.Join(dir, ".backlog", "tasks", "new", urgent.ID+"-data-loss-on-retry.md"))
 	if !strings.Contains(onDisk, "\ntitle: Data loss on retry\npriority: high\n") || strings.Contains(onDisk, "status:") {
 		t.Errorf("the file does not declare the priority after the title, or declares a status:\n%s", onDisk)
 	}
@@ -411,7 +424,7 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 	if strings.Join(order, ",") != "high,medium,low" {
 		t.Errorf("list order = %v, want descending priority", order)
 	}
-	if listed[0].ID != 2 {
+	if listed[0].ID != urgent.ID {
 		t.Errorf("the high-priority task is not first: %+v", listed[0])
 	}
 
@@ -423,7 +436,7 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 	// The filter selects by severity, and several values are a disjunction.
 	var filtered []taskJSON
 	unmarshal(t, mustBacklog(t, dir, "list", "--priority", "high", "--json"), &filtered)
-	if len(filtered) != 1 || filtered[0].ID != 2 {
+	if len(filtered) != 1 || filtered[0].ID != urgent.ID {
 		t.Fatalf("--priority high returned %+v", filtered)
 	}
 	unmarshal(t, mustBacklog(t, dir, "list", "--priority", "high", "--priority", "low", "--json"), &filtered)
@@ -433,21 +446,21 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 
 	// A revision that changes only the severity leaves the status alone.
 	var revised taskJSON
-	unmarshal(t, mustBacklog(t, dir, "set", "1", "--priority", "high", "--json"), &revised)
+	unmarshal(t, mustBacklog(t, dir, "set", defaulted.ID, "--priority", "high", "--json"), &revised)
 	if revised.Priority != "high" || revised.Status != "new" {
 		t.Errorf("set --priority gave %+v, want a high new task", revised)
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "new", "001-unjudged-finding.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "new", defaulted.ID+"-unjudged-finding.md")); err != nil {
 		t.Errorf("changing only the priority moved the file: %v", err)
 	}
 
 	// And show reports it in both forms.
 	var shown taskJSON
-	unmarshal(t, mustBacklog(t, dir, "show", "1", "--json"), &shown)
+	unmarshal(t, mustBacklog(t, dir, "show", defaulted.ID, "--json"), &shown)
 	if shown.Priority != "high" {
 		t.Errorf("show --json priority = %q, want high", shown.Priority)
 	}
-	if out := mustBacklog(t, dir, "show", "1"); !strings.Contains(out, "priority high") {
+	if out := mustBacklog(t, dir, "show", defaulted.ID); !strings.Contains(out, "priority high") {
 		t.Errorf("show does not print the priority:\n%s", out)
 	}
 
@@ -456,12 +469,17 @@ func TestPriorityThroughTheLifecycle(t *testing.T) {
 	}
 }
 
-// A backlog written before priority existed - and before tasks were split into
-// status folders - keeps working untouched, and one --fix run brings the whole
-// thing up to the current conventions.
+// A backlog written before priority existed - before tasks were split into
+// status folders, and while they were still numbered sequentially - keeps
+// working untouched; one --fix run and one migrate bring the whole thing up
+// to the current conventions.
 func TestBacklogWithoutPriorityMigratesWithFix(t *testing.T) {
 	dir := t.TempDir()
 	mustBacklog(t, dir, "init")
+	// A backlog that old has no config file either.
+	if err := os.Remove(filepath.Join(dir, ".backlog", "config.yaml")); err != nil {
+		t.Fatal(err)
+	}
 
 	tasks := filepath.Join(dir, ".backlog", "tasks")
 	for _, f := range []struct{ name, title string }{
@@ -481,7 +499,7 @@ func TestBacklogWithoutPriorityMigratesWithFix(t *testing.T) {
 	}
 	for _, task := range listed {
 		if task.Priority != "medium" {
-			t.Errorf("task %d reads as %q, want medium", task.ID, task.Priority)
+			t.Errorf("task %s reads as %q, want medium", task.ID, task.Priority)
 		}
 	}
 
@@ -542,8 +560,31 @@ func TestBacklogWithoutPriorityMigratesWithFix(t *testing.T) {
 		}
 	}
 
+	// What is left is the sequential numbering, which only migrate changes.
+	if strict := backlog(t, dir, "validate", "--strict"); strict.code == 0 || !strings.Contains(strict.stdout, "backlog migrate") {
+		t.Errorf("validate --strict did not point at migrate:\n%s%s", strict.stdout, strict.stderr)
+	}
+	var migrated struct {
+		FromVersion int `json:"fromVersion"`
+		ToVersion   int `json:"toVersion"`
+		Renamed     []struct {
+			Old string `json:"old"`
+			New string `json:"new"`
+		} `json:"renamed"`
+	}
+	unmarshal(t, mustBacklog(t, dir, "migrate", "--json"), &migrated)
+	if migrated.FromVersion != 1 || migrated.ToVersion != 2 || len(migrated.Renamed) != 2 {
+		t.Fatalf("migrate = %+v, want both tasks renamed, version 1 -> 2", migrated)
+	}
+	for _, r := range migrated.Renamed {
+		var shown taskJSON
+		unmarshal(t, mustBacklog(t, dir, "show", r.Old, "--json"), &shown)
+		if shown.ID != r.New {
+			t.Errorf("show %s found %s, want the migrated %s", r.Old, shown.ID, r.New)
+		}
+	}
 	if strict := backlog(t, dir, "validate", "--strict"); strict.code != 0 {
-		t.Errorf("validate --strict exited %d after the repair:\n%s%s", strict.code, strict.stdout, strict.stderr)
+		t.Errorf("validate --strict exited %d after the repair and the migration:\n%s%s", strict.code, strict.stdout, strict.stderr)
 	}
 }
 
@@ -555,8 +596,8 @@ func TestBacklogWithoutPriorityMigratesWithFix(t *testing.T) {
 func TestMovingAFileWithGitChangesItsStatus(t *testing.T) {
 	dir := gitProject(t)
 	mustBacklog(t, dir, "init")
-	mustBacklog(t, dir, "add", "Moved by hand")
-	mustBacklog(t, dir, "set", "1", "todo")
+	id := addTask(t, dir, "Moved by hand")
+	mustBacklog(t, dir, "set", id, "todo")
 
 	git := func(args ...string) {
 		t.Helper()
@@ -571,10 +612,10 @@ func TestMovingAFileWithGitChangesItsStatus(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".backlog", "tasks", "doing"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	git("mv", ".backlog/tasks/todo/001-moved-by-hand.md", ".backlog/tasks/doing/001-moved-by-hand.md")
+	git("mv", ".backlog/tasks/todo/"+id+"-moved-by-hand.md", ".backlog/tasks/doing/"+id+"-moved-by-hand.md")
 
 	var shown taskJSON
-	unmarshal(t, mustBacklog(t, dir, "show", "1", "--json"), &shown)
+	unmarshal(t, mustBacklog(t, dir, "show", id, "--json"), &shown)
 	if shown.Status != "doing" {
 		t.Errorf("status = %q, want doing, the folder the file was moved to", shown.Status)
 	}
@@ -586,15 +627,15 @@ func TestMovingAFileWithGitChangesItsStatus(t *testing.T) {
 func TestDeclineThroughTheLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	mustBacklog(t, dir, "init")
-	mustBacklog(t, dir, "add", "Race in session cache",
+	id := addTask(t, dir, "Race in session cache",
 		"--description", "Two goroutines write the map without a lock.")
 
 	// Triage weighs it and decides against it. The reason is not optional.
-	if got := backlog(t, dir, "set", "1", "declined"); got.code == 0 {
+	if got := backlog(t, dir, "set", id, "declined"); got.code == 0 {
 		t.Error("a decline with no reason was accepted")
 	}
 	var declined taskJSON
-	unmarshal(t, mustBacklog(t, dir, "set", "1", "declined",
+	unmarshal(t, mustBacklog(t, dir, "set", id, "declined",
 		"--reason", "the cache has a single writer; the race cannot happen", "--json"), &declined)
 	if declined.Status != "declined" {
 		t.Errorf("status = %q, want declined", declined.Status)
@@ -602,7 +643,7 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 
 	// The declined task moves to .backlog/tasks/declined/ and carries the
 	// reasoning with it.
-	taskFile := filepath.Join(dir, ".backlog", "tasks", "declined", "001-race-in-session-cache.md")
+	taskFile := filepath.Join(dir, ".backlog", "tasks", "declined", id+"-race-in-session-cache.md")
 	onDisk := read(t, taskFile)
 	if strings.Contains(onDisk, "status:") {
 		t.Errorf("the file declares a status; the folder is the status:\n%s", onDisk)
@@ -617,7 +658,7 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 		Task taskJSON `json:"task"`
 	}
 	unmarshal(t, mustBacklog(t, dir, "search", "session cache", "--json"), &results)
-	if len(results) != 1 || results[0].Task.ID != 1 {
+	if len(results) != 1 || results[0].Task.ID != id {
 		t.Fatalf("the plain search did not find the declined task: %v", results)
 	}
 	if results[0].Task.Status != "declined" {
@@ -630,7 +671,7 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 	// A person reading the backlog sees the declined task, grouped last.
 	var listed []taskJSON
 	unmarshal(t, mustBacklog(t, dir, "list", "--json"), &listed)
-	if len(listed) != 1 || listed[0].ID != 1 {
+	if len(listed) != 1 || listed[0].ID != id {
 		t.Errorf("list did not show the declined task by default: %v", listed)
 	}
 	if !strings.Contains(mustBacklog(t, dir, "list"), "declined (1)") {
@@ -644,14 +685,14 @@ func TestDeclineThroughTheLifecycle(t *testing.T) {
 	// longer in, and git keeps what it said — and moves the file back to
 	// tasks/todo/.
 	var reopened taskJSON
-	unmarshal(t, mustBacklog(t, dir, "set", "1", "todo", "--json"), &reopened)
+	unmarshal(t, mustBacklog(t, dir, "set", id, "todo", "--json"), &reopened)
 	if reopened.Status != "todo" || reopened.Reason != "" {
 		t.Errorf("reopened task = %+v, want todo with no reason", reopened)
 	}
 	if _, err := os.Stat(taskFile); !os.IsNotExist(err) {
 		t.Error("the declined copy was left behind")
 	}
-	active := read(t, filepath.Join(dir, ".backlog", "tasks", "todo", "001-race-in-session-cache.md"))
+	active := read(t, filepath.Join(dir, ".backlog", "tasks", "todo", id+"-race-in-session-cache.md"))
 	if strings.Contains(active, "reason") {
 		t.Errorf("the reopened file still declares a reason:\n%s", active)
 	}
@@ -759,7 +800,7 @@ func TestServeAPIMatchesCLI(t *testing.T) {
 	var created taskJSON
 	unmarshal(t, string(respBody), &created)
 
-	mustBacklog(t, cliDir, "add", "Race in session cache",
+	cliID := addTask(t, cliDir, "Race in session cache",
 		"--description", "Two goroutines write the map without a lock.",
 		"--tag", "bug", "--tag", "concurrency", "--priority", "high", "--author", "human")
 
@@ -781,7 +822,7 @@ func TestServeAPIMatchesCLI(t *testing.T) {
 		"description": "Two goroutines write the map without a lock. The reader path is\nfine, but refresh mutates the same map from a background ticker.",
 		"tags":        []string{"bug", "concurrency", "race"},
 	}
-	taskURL := fmt.Sprintf("%s/api/tasks/%d", base, created.ID)
+	taskURL := fmt.Sprintf("%s/api/tasks/%s", base, created.ID)
 	status, respBody = serveAPI(t, http.MethodPatch, taskURL, patchBody)
 	if status != http.StatusOK {
 		t.Fatalf("PATCH title/description/tags status = %d: %s", status, respBody)
@@ -803,16 +844,16 @@ func TestServeAPIMatchesCLI(t *testing.T) {
 		}
 	}
 
-	mustBacklog(t, cliDir, "set", "1", "doing")
-	mustBacklog(t, cliDir, "set", "1", "done")
-	mustBacklog(t, cliDir, "set", "1", "declined", "--reason", "superseded by a different fix")
-	mustBacklog(t, cliDir, "set", "1", "todo")
+	mustBacklog(t, cliDir, "set", cliID, "doing")
+	mustBacklog(t, cliDir, "set", cliID, "done")
+	mustBacklog(t, cliDir, "set", cliID, "declined", "--reason", "superseded by a different fix")
+	mustBacklog(t, cliDir, "set", cliID, "todo")
 
 	// The UI-only fields have no CLI equivalent to compare against
 	// directly, so apply the same edit through the file the CLI wrote, using
 	// the same on-disk format both sides produce.
-	cliFile := filepath.Join(cliDir, ".backlog", "tasks", "todo", "001-race-in-session-cache.md")
-	renamed := filepath.Join(cliDir, ".backlog", "tasks", "todo", "001-session-cache-is-not-safe-for-concurrent-readers.md")
+	cliFile := filepath.Join(cliDir, ".backlog", "tasks", "todo", cliID+"-race-in-session-cache.md")
+	renamed := filepath.Join(cliDir, ".backlog", "tasks", "todo", cliID+"-session-cache-is-not-safe-for-concurrent-readers.md")
 	if err := os.Rename(cliFile, renamed); err != nil {
 		t.Fatal(err)
 	}
@@ -828,16 +869,17 @@ func TestServeAPIMatchesCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	uiFinal := read(t, filepath.Join(uiDir, ".backlog", "tasks", "todo", "001-session-cache-is-not-safe-for-concurrent-readers.md"))
+	uiFinal := read(t, filepath.Join(uiDir, ".backlog", "tasks", "todo", created.ID+"-session-cache-is-not-safe-for-concurrent-readers.md"))
 	cliFinal := read(t, renamed)
 
 	// created/schema timestamps are identical only if the two runs land in
-	// the same second; compare everything else, which is deterministic.
+	// the same second, and each backlog drew its own random identifier;
+	// compare everything else, which is deterministic.
 	strip := func(s string) string {
 		lines := strings.Split(s, "\n")
 		out := lines[:0]
 		for _, l := range lines {
-			if strings.Contains(l, "created:") || strings.Contains(l, "commit:") {
+			if strings.Contains(l, "created:") || strings.Contains(l, "commit:") || strings.HasPrefix(l, "id:") {
 				continue
 			}
 			out = append(out, l)
@@ -896,15 +938,17 @@ func TestHooksFireOnLifecycleEvents(t *testing.T) {
 		"printf '%s %s %s->%s\\n' \"$BACKLOG_EVENT\" \"$BACKLOG_TASK_ID\" \"$BACKLOG_PREVIOUS_STATUS\" \"$BACKLOG_TASK_STATUS\" > \""+setLog+"\"\n")
 
 	out := mustBacklog(t, dir, "add", "Something to fix")
-	if !strings.Contains(out, "created 001") {
+	fields := strings.Fields(out)
+	if len(fields) < 2 || fields[0] != "created" {
 		t.Fatalf("add did not report success: %s", out)
 	}
+	id := fields[1]
 
 	got, err := os.ReadFile(addLog)
 	if err != nil {
 		t.Fatalf("post-add hook did not run: %v", err)
 	}
-	if want := "post-add 1 Something to fix\n"; string(got) != want {
+	if want := "post-add " + id + " Something to fix\n"; string(got) != want {
 		t.Errorf("post-add saw %q, want %q", got, want)
 	}
 	stdin, err := os.ReadFile(addLog + ".stdin")
@@ -917,19 +961,19 @@ func TestHooksFireOnLifecycleEvents(t *testing.T) {
 		t.Errorf("stdin task title = %q", fromHook.Title)
 	}
 
-	mustBacklog(t, dir, "set", "1", "todo")
+	mustBacklog(t, dir, "set", id, "todo")
 	got, err = os.ReadFile(setLog)
 	if err != nil {
 		t.Fatalf("post-set hook did not run: %v", err)
 	}
-	if want := "post-set 1 new->todo\n"; string(got) != want {
+	if want := "post-set " + id + " new->todo\n"; string(got) != want {
 		t.Errorf("post-set saw %q, want %q", got, want)
 	}
 
 	// A hook is a side effect: a failing one is reported, but the command it
 	// rides on still succeeds.
 	writeHook("post-rm", "#!/bin/sh\nexit 7\n")
-	res := backlog(t, dir, "rm", "1")
+	res := backlog(t, dir, "rm", id)
 	if res.code != 0 {
 		t.Fatalf("rm failed because its hook failed: code=%d stderr=%s", res.code, res.stderr)
 	}
@@ -972,7 +1016,7 @@ func TestPreHooksCanBlockOrAllow(t *testing.T) {
 	}
 
 	// An untagged one is let through by the same hook.
-	mustBacklog(t, dir, "add", "A real finding")
+	id := addTask(t, dir, "A real finding")
 	list := mustBacklog(t, dir, "list", "--json")
 	if !strings.Contains(list, "A real finding") {
 		t.Fatalf("the allowed task did not get created: %s", list)
@@ -983,11 +1027,56 @@ func TestPreHooksCanBlockOrAllow(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(hooksDir, "pre-rm"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rm := backlog(t, dir, "rm", "1")
+	rm := backlog(t, dir, "rm", id)
 	if rm.code == 0 {
 		t.Fatal("expected rm to fail when pre-rm declines, got exit 0")
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "new", "001-a-real-finding.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, ".backlog", "tasks", "new", id+"-a-real-finding.md")); err != nil {
 		t.Errorf("pre-rm declined but the task file is gone: %v", err)
+	}
+}
+
+// The clash random identifiers exist to prevent: two branches each capture a
+// finding, and the merge brings both in with distinct identifiers and no
+// conflict, where sequential numbers would have handed both the same one.
+func TestTasksAddedOnParallelBranchesMergeCleanly(t *testing.T) {
+	dir := gitProject(t)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	mustBacklog(t, dir, "init", "--no-skills")
+	git("add", ".backlog")
+	git("commit", "-m", "backlog")
+
+	git("checkout", "-b", "left")
+	left := addTask(t, dir, "Found on the left")
+	git("add", ".backlog")
+	git("commit", "-m", "left")
+
+	git("checkout", "trunk")
+	git("checkout", "-b", "right")
+	right := addTask(t, dir, "Found on the right")
+	git("add", ".backlog")
+	git("commit", "-m", "right")
+
+	git("checkout", "trunk")
+	git("merge", "--no-edit", "left")
+	git("merge", "--no-edit", "right")
+
+	if left == right {
+		t.Fatalf("both branches drew identifier %s", left)
+	}
+	var listed []taskJSON
+	unmarshal(t, mustBacklog(t, dir, "list", "--json"), &listed)
+	if len(listed) != 2 {
+		t.Fatalf("got %d tasks after the merge, want 2", len(listed))
+	}
+	if got := backlog(t, dir, "validate", "--strict"); got.code != 0 {
+		t.Errorf("validate after merging both branches: exit %d\n%s%s", got.code, got.stdout, got.stderr)
 	}
 }

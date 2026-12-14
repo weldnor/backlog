@@ -19,10 +19,10 @@ export function PriorityDot({ priority }: { priority: string }) {
 interface TaskCardProps {
   task: TaskView;
   isDragging?: boolean;
-  onOpen: (id: number) => void;
-  onDragStart?: (id: number) => void;
+  onOpen: (id: string) => void;
+  onDragStart?: (id: string) => void;
   onDragEnd?: () => void;
-  onMenu?: (id: number, x: number, y: number) => void;
+  onMenu?: (id: string, x: number, y: number) => void;
 }
 
 // TaskCard is the board card of mockup 01 (design.md D6): label bars, title,

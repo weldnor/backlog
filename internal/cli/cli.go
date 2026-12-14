@@ -73,6 +73,7 @@ func commands() []command {
 		{"rm", "delete a task", runRm},
 		{"stats", "summarize the backlog by status, priority and tag", runStats},
 		{"validate", "check the backlog for problems", runValidate},
+		{"migrate", "upgrade the backlog to the current format, e.g. random task identifiers", runMigrate},
 		{"serve", "start a local web UI for people to browse and edit the backlog", runServe},
 		{"tui", "open a full-screen terminal UI to browse and edit the backlog", runTUI},
 		{"version", "print the version and the commit the binary was built from", runVersion},

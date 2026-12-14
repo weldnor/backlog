@@ -1,11 +1,13 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ func newStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
+	t.Cleanup(task.UseSequentialIDsForTest())
 	return st
 }
 
@@ -102,38 +105,66 @@ func TestInitIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestCreateAllocatesTheLowestFreeIdentifier(t *testing.T) {
-	st := newStore(t)
-	first := add(t, st, "First")
-	if first.ID != 1 {
-		t.Fatalf("first task got id %d, want 1", first.ID)
-	}
-	if filepath.Base(first.Path) != "001-first.md" {
-		t.Errorf("file name = %q, want 001-first.md", filepath.Base(first.Path))
-	}
-
-	for i := 2; i <= 9; i++ {
-		add(t, st, "Filler")
-	}
-	if _, err := st.Remove(4); err != nil {
+func TestCreateAllocatesARandomIdentifier(t *testing.T) {
+	// Not newStore: this one draws real random identifiers.
+	st, err := Init(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
+	first := add(t, st, "First")
+	if id, ok := task.NormalizeID(first.ID); !ok || id != first.ID || task.IsLegacyID(first.ID) {
+		t.Fatalf("id = %q, want a random identifier", first.ID)
+	}
+	if want := first.ID + "-first.md"; filepath.Base(first.Path) != want {
+		t.Errorf("file name = %q, want %s", filepath.Base(first.Path), want)
+	}
+	second := add(t, st, "Second")
+	if second.ID == first.ID {
+		t.Errorf("two tasks got identifier %q", first.ID)
+	}
+}
 
-	// The gap left by 4 is reused before 10 is reached.
-	reused := add(t, st, "Reused")
-	if reused.ID != 4 {
-		t.Errorf("id = %d, want the gap at 4 to be reused", reused.ID)
+func TestCreateSkipsAnIdentifierInUse(t *testing.T) {
+	st := newStore(t)
+	first := add(t, st, "First")
+	// Draw the same identifier again, as two branches might: Create must
+	// notice it is taken and draw another.
+	defer task.UseSequentialIDsForTest()()
+	second := add(t, st, "Second")
+	if first.ID != "t0001" || second.ID != "t0002" {
+		t.Errorf("ids = %q, %q; want t0001 then t0002", first.ID, second.ID)
 	}
 }
 
 func TestCreateHandlesTitlesThatReduceToNothing(t *testing.T) {
 	st := newStore(t)
 	tk := add(t, st, "!!! ???")
-	if filepath.Base(tk.Path) != "001.md" {
-		t.Errorf("file name = %q, want 001.md", filepath.Base(tk.Path))
+	if filepath.Base(tk.Path) != "t0001.md" {
+		t.Errorf("file name = %q, want t0001.md", filepath.Base(tk.Path))
 	}
-	if _, err := st.Find(1); err != nil {
+	if _, err := st.Find("t0001"); err != nil {
 		t.Errorf("the task is not findable: %v", err)
+	}
+	if _, err := st.Find("T0001"); err != nil {
+		t.Errorf("the task is not findable in upper case: %v", err)
+	}
+}
+
+func TestFindResolvesAMigratedTasksOldNumber(t *testing.T) {
+	st := newStore(t)
+	tk := add(t, st, "Migrated")
+	tk.Meta.LegacyID = "7"
+	if err := st.Save(tk); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"7", "007"} {
+		got, err := st.Find(q)
+		if err != nil || got.ID != tk.ID {
+			t.Errorf("Find(%q) = %v, %v; want %s", q, got, err, tk.ID)
+		}
+	}
+	if _, err := st.Find("8"); err == nil {
+		t.Error("Find(8) found a task")
 	}
 }
 
@@ -142,9 +173,16 @@ func TestCreateHandlesTitlesThatReduceToNothing(t *testing.T) {
 func TestConcurrentCreatesGetDistinctIdentifiers(t *testing.T) {
 	st := newStore(t)
 	const n = 12
+	// Every goroutine draws from the same few identifiers, so that they
+	// really do race for each one rather than relying on randomness to keep
+	// them apart.
+	var draws atomic.Int64
+	defer task.SetIDGeneratorForTest(func() string {
+		return fmt.Sprintf("t%04d", draws.Add(1)%n+1)
+	})()
 
 	var wg sync.WaitGroup
-	ids := make([]int, n)
+	ids := make([]string, n)
 	errs := make([]error, n)
 	start := make(chan struct{})
 	for i := 0; i < n; i++ {
@@ -163,16 +201,16 @@ func TestConcurrentCreatesGetDistinctIdentifiers(t *testing.T) {
 	close(start)
 	wg.Wait()
 
-	seen := map[int]bool{}
+	seen := map[string]bool{}
 	for i, id := range ids {
 		if errs[i] != nil {
 			t.Fatalf("Create: %v", errs[i])
 		}
-		if id == 0 {
+		if id == "" {
 			t.Fatalf("goroutine %d produced no identifier", i)
 		}
 		if seen[id] {
-			t.Errorf("identifier %d was allocated twice", id)
+			t.Errorf("identifier %v was allocated twice", id)
 		}
 		seen[id] = true
 	}
@@ -215,7 +253,7 @@ func TestInitCreatesAFolderPerStatus(t *testing.T) {
 func TestCreatePutsANewTaskInTheNewFolder(t *testing.T) {
 	st := newStore(t)
 	tk := add(t, st, "Fresh finding")
-	if want := filepath.Join(st.StatusPath(task.StatusNew), "001-fresh-finding.md"); tk.Path != want {
+	if want := filepath.Join(st.StatusPath(task.StatusNew), "t0001-fresh-finding.md"); tk.Path != want {
 		t.Errorf("Path = %q, want %q", tk.Path, want)
 	}
 }
@@ -238,7 +276,7 @@ func TestSaveMovesTheTaskToTheFolderForItsStatus(t *testing.T) {
 		if err := st.Save(tk); err != nil {
 			t.Fatalf("Save(%s): %v", step.status, err)
 		}
-		if want := filepath.Join(st.StatusPath(step.status), "001-travelling-task.md"); tk.Path != want {
+		if want := filepath.Join(st.StatusPath(step.status), "t0001-travelling-task.md"); tk.Path != want {
 			t.Errorf("a %s task is at %q, want %q", step.status, tk.Path, want)
 		}
 		if files := allTaskFiles(t, st); len(files) != 1 {
@@ -272,8 +310,8 @@ func TestSaveRenamesWhenTheTitleChanges(t *testing.T) {
 	if err := st.Save(tk); err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(tk.Path) != "001-new-title.md" {
-		t.Errorf("file name = %q, want 001-new-title.md", filepath.Base(tk.Path))
+	if filepath.Base(tk.Path) != "t0001-new-title.md" {
+		t.Errorf("file name = %q, want t0001-new-title.md", filepath.Base(tk.Path))
 	}
 	if files := allTaskFiles(t, st); len(files) != 1 {
 		t.Errorf("the old file was left behind: %v", files)
@@ -300,17 +338,19 @@ func TestOldLayoutTasksAreStillReadAndMovedOnSave(t *testing.T) {
 		t.Fatalf("an old-layout task must still be found: %v", err)
 	}
 
-	// Identifiers stay unique across both layouts.
+	// Identifiers stay unique across both layouts: drawing t0001 again
+	// finds it taken by the old-layout file.
+	defer task.UseSequentialIDsForTest()()
 	next := add(t, st, "Another task")
-	if next.ID != 2 {
-		t.Errorf("next id = %d, want 2", next.ID)
+	if next.ID != "t0002" {
+		t.Errorf("next id = %v, want 2", next.ID)
 	}
 
 	found.Status = task.StatusTodo
 	if err := st.Save(found); err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(st.StatusPath(task.StatusTodo), "001-old-layout-task.md"); found.Path != want {
+	if want := filepath.Join(st.StatusPath(task.StatusTodo), "t0001-old-layout-task.md"); found.Path != want {
 		t.Errorf("Path = %q, want %q", found.Path, want)
 	}
 	if files, _ := st.LegacyFiles(); len(files) != 0 {
@@ -360,7 +400,7 @@ func TestOldLayoutStatusFieldPicksTheFolderAndIsDropped(t *testing.T) {
 	st := newStore(t)
 	legacy := writeRaw(t, st.TasksPath(), "001-previous-format.md", previousFormat)
 
-	found, err := st.Find(1)
+	found, err := st.Find("1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +446,7 @@ func TestAnUnrelatedWriteDropsALeftoverStatusFieldInPlace(t *testing.T) {
 	// The field disagrees with the folder: the folder is what counts.
 	path := writeRaw(t, st.StatusPath(task.StatusTodo), "001-previous-format.md", previousFormat)
 
-	found, err := st.Find(1)
+	found, err := st.Find("1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +510,7 @@ func TestFindAcrossStatuses(t *testing.T) {
 	if got, err := st.Find(done.ID); err != nil || got.Title != "Done" {
 		t.Errorf("Find(done) = %v, %v", got, err)
 	}
-	if _, err := st.Find(99); err == nil {
+	if _, err := st.Find("t0099"); err == nil {
 		t.Error("expected an error for an unknown identifier")
 	}
 }
@@ -543,5 +583,49 @@ func TestStrayFiles(t *testing.T) {
 			t.Errorf("StrayFiles = %v, want %v", strays, want)
 			break
 		}
+	}
+}
+
+func TestInitStampsANewBacklogWithTheCurrentFormat(t *testing.T) {
+	st := newStore(t)
+	cfg, err := st.ReadConfig()
+	if err != nil || !cfg.Present || cfg.Version != RepoVersion {
+		t.Fatalf("config = %+v, %v; want version %d", cfg, err, RepoVersion)
+	}
+}
+
+// Re-running init over a backlog that predates the config file must not
+// claim a migration that never ran.
+func TestInitLeavesAnOlderBacklogUnstamped(t *testing.T) {
+	st := newStore(t)
+	add(t, st, "An existing task")
+	if err := os.Remove(st.ConfigPath()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Init(st.Project); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := st.ReadConfig()
+	if err != nil || cfg.Present || cfg.Version != RepoVersionSequential {
+		t.Errorf("config = %+v, %v; want none, read as version %d", cfg, err, RepoVersionSequential)
+	}
+}
+
+func TestReadConfigRejectsAMalformedFile(t *testing.T) {
+	st := newStore(t)
+	for _, content := range []string{"", "version: two\n", "- a list\n", "other: 1\n"} {
+		if err := os.WriteFile(st.ConfigPath(), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.ReadConfig(); err == nil {
+			t.Errorf("ReadConfig accepted %q", content)
+		}
+	}
+	// A setting this build does not know is left for a newer one.
+	if err := os.WriteFile(st.ConfigPath(), []byte("version: 2\nsomething: new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := st.ReadConfig(); err != nil || cfg.Version != 2 {
+		t.Errorf("config = %+v, %v", cfg, err)
 	}
 }

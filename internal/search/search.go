@@ -85,7 +85,7 @@ func Search(tasks []*task.Task, query string, useRegex bool) ([]Result, error) {
 		if ti != tj {
 			return ti
 		}
-		return results[i].Task.ID < results[j].Task.ID
+		return task.Before(results[i].Task, results[j].Task)
 	})
 	return results, nil
 }

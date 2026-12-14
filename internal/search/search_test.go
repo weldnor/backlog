@@ -2,6 +2,7 @@ package search
 
 import (
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/weldnor/backlog/internal/task"
@@ -9,7 +10,7 @@ import (
 
 func mk(id int, title, body, status string, tags ...string) *task.Task {
 	return &task.Task{
-		ID:     id,
+		ID:     strconv.Itoa(id),
 		Title:  title,
 		Body:   body,
 		Status: status,
@@ -30,7 +31,8 @@ func mk(id int, title, body, status string, tags ...string) *task.Task {
 func ids(results []Result) []int {
 	out := make([]int, 0, len(results))
 	for _, r := range results {
-		out = append(out, r.Task.ID)
+		n, _ := strconv.Atoi(r.Task.ID)
+		out = append(out, n)
 	}
 	return out
 }
@@ -57,11 +59,11 @@ func TestMatchesTitleDescriptionAndTags(t *testing.T) {
 		t.Errorf("ids = %v, want %v", ids(got), want)
 	}
 
-	fields := map[int]string{}
+	fields := map[string]string{}
 	for _, r := range got {
 		fields[r.Task.ID] = r.Matches[0].Field
 	}
-	want := map[int]string{1: FieldTitle, 2: FieldDescription, 3: FieldTag}
+	want := map[string]string{"1": FieldTitle, "2": FieldDescription, "3": FieldTag}
 	if !reflect.DeepEqual(fields, want) {
 		t.Errorf("matched fields = %v, want %v", fields, want)
 	}

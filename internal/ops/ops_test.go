@@ -22,6 +22,7 @@ func newStore(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatalf("store.Init: %v", err)
 	}
+	t.Cleanup(task.UseSequentialIDsForTest())
 	return st
 }
 
@@ -34,11 +35,11 @@ func add(t *testing.T, st *store.Store, title string) *task.Task {
 	return tk
 }
 
-func find(t *testing.T, st *store.Store, id int) *task.Task {
+func find(t *testing.T, st *store.Store, id string) *task.Task {
 	t.Helper()
 	tk, err := st.Find(id)
 	if err != nil {
-		t.Fatalf("Find(%d): %v", id, err)
+		t.Fatalf("Find(%v): %v", id, err)
 	}
 	return tk
 }
@@ -151,9 +152,9 @@ func TestBlockedDoneIsRefused(t *testing.T) {
 		t.Fatalf("got %v, want a BlockedError", err)
 	}
 	if len(be.Blockers) != 1 || be.Blockers[0].ID != blocker.ID || be.Blockers[0].Status != task.StatusDoing {
-		t.Fatalf("blockers = %+v, want task %d (doing)", be.Blockers, blocker.ID)
+		t.Fatalf("blockers = %+v, want task %v (doing)", be.Blockers, blocker.ID)
 	}
-	want := "task 2 cannot be marked done: blocked by task 1 (doing); finish, decline, or unlink it first"
+	want := "task t0002 cannot be marked done: blocked by task t0001 (doing); finish, decline, or unlink it first"
 	if err.Error() != want {
 		t.Fatalf("message = %q, want %q", err.Error(), want)
 	}
@@ -264,7 +265,7 @@ func TestTagRenameAndRemove(t *testing.T) {
 	st := newStore(t)
 	a := add(t, st, "a")
 	b := add(t, st, "b")
-	for _, id := range []int{a.ID, b.ID} {
+	for _, id := range []string{a.ID, b.ID} {
 		tags := []string{"UI", "cli"}
 		if _, err := Edit(st, nil, id, EditChange{Tags: &tags}); err != nil {
 			t.Fatal(err)

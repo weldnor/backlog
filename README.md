@@ -50,10 +50,13 @@ always exit non-zero, so `--json` output can be piped without filtering.
 
 ### `backlog init`
 
-Creates `.backlog/tasks/` with a folder per status and installs the agent
+Creates `.backlog/tasks/` with a folder per status, writes
+`.backlog/config.yaml` with the current format version, and installs the agent
 skills. It is idempotent and
 never destroys existing tasks, so it is safe to re-run — which is also how the
-skills are brought up to date after upgrading the binary.
+skills are brought up to date after upgrading the binary. Re-running it over a
+backlog that already holds tasks but has no config file does not write one:
+that backlog predates the current format, and `backlog migrate` upgrades it.
 
 ```
 backlog init                 # create or refresh
@@ -118,7 +121,7 @@ backlog list --json
 
 The `--tag`, `--priority` and `--assignee` filters apply equally to the bare
 command and to each subcommand. Tasks are ordered by descending priority,
-then by ascending identifier. The human output keeps that order within each
+then oldest first by `metadata.created`, with the identifier breaking a tie. The human output keeps that order within each
 status group; `--json` is the same single sequence, ungrouped.
 
 An empty result is an answer, not a failure: it exits zero.
@@ -138,7 +141,7 @@ backlog search cache --json
 ```
 
 Results are deterministic: title matches first, then description and tag
-matches, ascending by identifier within each group. `--regex` is also
+matches, oldest first within each group. `--regex` is also
 case-insensitive; use `(?-i)` to turn that off. An invalid pattern exits
 non-zero with the syntax error.
 
@@ -153,11 +156,14 @@ result so the caller can tell it apart from a live task.
 ### `backlog show`
 
 ```
-backlog show 1
-backlog show 1 --json
+backlog show k7f3a
+backlog show k7f3a --json
+backlog show 7               # a migrated task's old number still finds it
 ```
 
-An unknown identifier exits non-zero.
+An unknown identifier exits non-zero. Identifiers are matched
+case-insensitively, and a legacy number may be written with or without its
+zero padding.
 
 ### `backlog set`
 
@@ -167,14 +173,14 @@ into the folder for its new status (`.backlog/tasks/todo/`,
 `.backlog/tasks/done/` and so on); any other change leaves it where it is.
 
 ```
-backlog set 1 todo             # approved: worth doing
-backlog set 1 doing
-backlog set 1 done --ref "change:fix-session-cache"
-backlog set 1 declined --reason "the call site is single-threaded"
-backlog set 1 --reason "sharper wording for the same decision"
-backlog set 1 --ref "issue:1423"
-backlog set 1 --priority high
-backlog set 1 doing --priority low
+backlog set k7f3a todo             # approved: worth doing
+backlog set k7f3a doing
+backlog set k7f3a done --ref "change:fix-session-cache"
+backlog set k7f3a declined --reason "the call site is single-threaded"
+backlog set k7f3a --reason "sharper wording for the same decision"
+backlog set k7f3a --ref "issue:1423"
+backlog set k7f3a --priority high
+backlog set k7f3a doing --priority low
 ```
 
 A task created by `backlog add` starts at `new`. `set` is how it moves on:
@@ -198,12 +204,12 @@ A task cannot be set to `done` while it records a `blocked-by` link to a task
 that is not itself `done` or `declined`:
 
 ```
-$ backlog set 7 done
-task 7 cannot be marked done: blocked by task 3 (todo); finish, decline, or unlink it first
+$ backlog set r8w2k done
+task r8w2k cannot be marked done: blocked by task m2x9c (todo); finish, decline, or unlink it first
 ```
 
-The fix is one of those three: finish or decline task 3, or remove the link
-with `backlog link rm 7 blocked-by 3`. There is no override flag — bypassing
+The fix is one of those three: finish or decline task m2x9c, or remove the link
+with `backlog link rm r8w2k blocked-by m2x9c`. There is no override flag — bypassing
 the check without touching the link would make it record a false claim about
 what is still outstanding. The restriction only ever stops a move to `done`;
 every other transition, including moving a blocked task to `doing`, is
@@ -216,11 +222,11 @@ not reach, because they are prose and content rather than workflow state. At
 least one is required.
 
 ```
-backlog edit 1 --title "Sharper title"
-backlog edit 1 --description "Updated context."
-backlog edit 1 --tag bug --tag concurrency
-backlog edit 1 --link blocks:5 --link related:12
-backlog edit 1 --title "..." --description "..." --tag bug
+backlog edit k7f3a --title "Sharper title"
+backlog edit k7f3a --description "Updated context."
+backlog edit k7f3a --tag bug --tag concurrency
+backlog edit k7f3a --link blocks:m2x9c --link related:p4h7d
+backlog edit k7f3a --title "..." --description "..." --tag bug
 ```
 
 `--tag` and `--link` are each repeatable and, when given at all, replace the
@@ -240,8 +246,8 @@ hooks so a project can wire up a notification without also catching every
 status or content change.
 
 ```
-backlog assign 1 alice
-backlog assign 1 --clear
+backlog assign k7f3a alice
+backlog assign k7f3a --clear
 ```
 
 An assignee is free text — most often a handle or a name — with no closed
@@ -255,13 +261,13 @@ case-insensitively) finds it there too.
 
 Adds or removes one typed link from a task to another, incrementally — unlike
 `edit --link`'s full replacement, `link add` and `link rm` touch only the one
-link named, so recording "this also blocks task 12" never requires knowing or
+link named, so recording "this also blocks task m2x9c" never requires knowing or
 restating the task's other links first.
 
 ```
-backlog link add 5 blocks 12
-backlog link add 5 related 9
-backlog link rm 5 blocks 12
+backlog link add k7f3a blocks m2x9c
+backlog link add k7f3a related p4h7d
+backlog link rm k7f3a blocks m2x9c
 ```
 
 The permitted types are `related`, `blocks`, `blocked-by`, `duplicates` and
@@ -296,7 +302,7 @@ which tasks changed.
 Permanently deletes a task.
 
 ```
-backlog rm 1
+backlog rm k7f3a
 ```
 
 `rm` is for an entry that should never have been recorded — a duplicate, a
@@ -351,6 +357,39 @@ judgement is reported and left alone: two tasks sharing an identifier,
 frontmatter that does not parse, a declined task with no reason, and a reason
 recorded on a task that is not declined. The last two are prose to write or
 prose to delete, which no tool can decide.
+
+### `backlog migrate`
+
+Upgrades the backlog to the current format, recorded as `version` in
+`.backlog/config.yaml`. A backlog with no config file predates it and is
+version 1.
+
+```
+backlog migrate
+backlog migrate --json
+```
+
+The upgrade to version 2 gives every task that still carries a sequential
+number a random identifier: it renames the file, records the old number in
+`metadata.legacy-id`, and rewrites every link that named the old number. Text
+in titles and descriptions is left alone. Run it on a clean working tree and
+commit the result on its own:
+
+```
+backlog migrate
+git add -A .backlog && git commit -m "Migrate backlog to random task identifiers"
+```
+
+Until then every command keeps working and prints a warning to stderr,
+`backlog serve` shows a banner, and `validate` reports a warning; nothing is
+migrated behind your back. The command is idempotent, so it is also how a task
+numbered on a branch cut before the migration and merged after it is
+converted: its links to old numbers are resolved through `legacy-id`. It
+refuses, changing nothing, when a file cannot be parsed or when one number
+names more than one task, since a link to such a number cannot be rewritten
+without guessing; give one of them another identifier first. A migration that
+is interrupted leaves `.backlog/.migrate-ids.yaml` behind, and running it
+again finishes it with the identifiers already handed out.
 
 ### `backlog serve`
 
@@ -565,13 +604,24 @@ pipelines keep working in the meantime. A single old-layout task that is
 saved for any other reason (a `set`, an edit in the UI) moves into its folder
 on its own, and loses its `status:` line on the way.
 
-Files are named `<id>-<slug>.md`, where the identifier is the lowest unused
-positive integer, zero-padded to three digits, and the slug is a kebab-case
-reduction of the title with non-ASCII letters kept as they are.
+Files are named `<id>-<slug>.md`, where the slug is a kebab-case reduction
+of the title with non-ASCII letters kept as they are, and the identifier is
+five random characters: a lower-case letter, then four from Crockford's base32
+(`0-9` and `a-z` without `i`, `l`, `o` and `u`). Identifiers are random rather
+than counted up because a backlog lives in git and is written on many branches
+at once: two branches that each took "the next number" would take the same
+one, and since the file names differ by slug, git would merge both without a
+conflict. A random identifier needs no shared counter, so parallel branches do
+not collide in any realistic backlog. Listings are ordered by creation time
+rather than by identifier for the same reason.
+
+A backlog written before random identifiers numbers its tasks `001`, `002`,
+... Those are still read, written and accepted on the command line; see
+`backlog migrate`.
 
 ```markdown
 ---
-id: 1
+id: k7f3a
 title: Session cache is not safe for concurrent readers
 priority: medium
 tags:
@@ -579,7 +629,7 @@ tags:
   - concurrency
 links:
   - type: blocked-by
-    id: 2
+    id: m2x9c
 metadata:
   schema: 2
   created: 2026-08-30T20:59:51Z
@@ -602,7 +652,8 @@ purpose?**
   `assignee`, `tags`, `links`. Safe to edit by hand. A field the CLI does not
   recognise is preserved on write and reported only as a warning, leaving
   room to experiment.
-- **`metadata` — tool-owned.** `schema`, `created`, `author`, `source`, `refs`.
+- **`metadata` — tool-owned.** `schema`, `created`, `author`, `source`, `refs`,
+  and `legacy-id`, the sequential number a migrated task used to carry.
   The key set is **closed**: an unrecognised key is an error, which is what
   catches a typo like `creted`.
 
@@ -640,8 +691,10 @@ There is no `updated` field. It would add noise to every diff and, since only
 the CLI would maintain it, hand-edits would silently make it lie. Git already
 records modification time.
 
-There is no configuration file. The layout, the five statuses and the
-identifier scheme are fixed.
+`.backlog/config.yaml` records the format version of the backlog as a whole,
+which `backlog migrate` reads and bumps; it is also where repository-level
+settings will go. The layout, the five statuses and the identifier scheme are
+fixed.
 
 Entries in `metadata.refs` are stored verbatim and never resolved. The binary
 has no knowledge of OpenSpec, GitHub issues, or any other planning system; all

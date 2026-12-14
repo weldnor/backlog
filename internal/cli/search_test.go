@@ -12,7 +12,7 @@ func searchFixture(t *testing.T) *harness {
 	h.mustRun("add", "Race in session Cache", "--tag", "bug")
 	h.mustRun("add", "Unrelated title", "--description", "but the cache is mentioned here")
 	h.mustRun("add", "A completed finding about the cache")
-	h.mustRun("set", "3", "done")
+	h.mustRun("set", "t0003", "done")
 	return h
 }
 
@@ -27,7 +27,7 @@ func TestSearchCoversEveryStatus(t *testing.T) {
 	}
 	var sawDone bool
 	for _, r := range got {
-		if r.Task.ID == 3 {
+		if r.Task.ID == "t0003" {
 			sawDone = true
 		}
 	}
@@ -37,7 +37,7 @@ func TestSearchCoversEveryStatus(t *testing.T) {
 
 	// The same tag filter as list applies.
 	decode(t, h.mustRun("search", "cache", "--tag", "bug", "--json"), &got)
-	if len(got) != 1 || got[0].Task.ID != 1 {
+	if len(got) != 1 || got[0].Task.ID != "t0001" {
 		t.Errorf("with a tag filter, got %v", got)
 	}
 }
@@ -79,8 +79,8 @@ func TestSearchJSONIdentifiesTheMatchingField(t *testing.T) {
 		t.Fatal("no results")
 	}
 	// Title matches rank first.
-	if got[0].Task.ID != 1 {
-		t.Errorf("first result is %d, want the title match", got[0].Task.ID)
+	if got[0].Task.ID != "t0001" {
+		t.Errorf("first result is %v, want the title match", got[0].Task.ID)
 	}
 	if len(got[0].Matches) == 0 {
 		t.Fatal("a result carries no matches")
@@ -121,7 +121,7 @@ func TestSearchRegex(t *testing.T) {
 
 	var got []SearchResultView
 	decode(t, h.mustRun("search", `HTTP [45]0\d`, "--regex", "--json"), &got)
-	if len(got) != 1 || got[0].Task.ID != 1 {
+	if len(got) != 1 || got[0].Task.ID != "t0001" {
 		t.Errorf("got %v, want the one matching task", got)
 	}
 
@@ -150,7 +150,7 @@ func TestSearchRequiresAQuery(t *testing.T) {
 func TestSearchSeesCompletedAndDeclinedTasks(t *testing.T) {
 	h := searchFixture(t)
 	h.mustRun("add", "A declined finding about the cache")
-	h.mustRun("set", "4", "declined", "--reason", "the call site is cold")
+	h.mustRun("set", "t0004", "declined", "--reason", "the call site is cold")
 
 	var got []SearchResultView
 	decode(t, h.mustRun("search", "cache", "--json"), &got)
@@ -158,7 +158,7 @@ func TestSearchSeesCompletedAndDeclinedTasks(t *testing.T) {
 	var sawDeclined, sawDone bool
 	for _, r := range got {
 		switch r.Task.ID {
-		case 4:
+		case "t0004":
 			sawDeclined = true
 			// The caller has to be able to tell a decline from a live task.
 			if r.Task.Status != "declined" {
@@ -167,7 +167,7 @@ func TestSearchSeesCompletedAndDeclinedTasks(t *testing.T) {
 			if r.Task.Reason != "the call site is cold" {
 				t.Errorf("the declined result reports reason %q", r.Task.Reason)
 			}
-		case 3:
+		case "t0003":
 			sawDone = true
 		}
 	}
@@ -185,7 +185,7 @@ func TestSearchDoesNotMatchTheReason(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	h.mustRun("add", "A finding")
-	h.mustRun("set", "1", "declined", "--reason", "superseded by the impending rewrite")
+	h.mustRun("set", "t0001", "declined", "--reason", "superseded by the impending rewrite")
 
 	var got []SearchResultView
 	decode(t, h.mustRun("search", "impending", "--json"), &got)

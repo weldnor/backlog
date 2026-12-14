@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,7 +65,7 @@ func fakeEditor(mode, path string) int {
 var clock = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 
 // seed describes one fixture task; tasks are created in order, so the n-th
-// seed gets identifier n.
+// seed gets identifier t000n.
 type seed struct {
 	title    string
 	status   string
@@ -90,7 +91,7 @@ var fixture = []seed{
 	{title: "Board columns overflow at 80 columns", status: task.StatusDoing, priority: task.PriorityMedium, tags: []string{"tui"}, assignee: "claude"},
 	{title: "Flaky end-to-end serve test", status: task.StatusDeclined, priority: task.PriorityLow, reason: "Superseded by the rewrite in #4."},
 	{title: "Add a version command", status: task.StatusDone, priority: task.PriorityMedium},
-	{title: "Release notes for the TUI", status: task.StatusTodo, priority: task.PriorityLow, links: []task.Link{{Type: task.LinkBlockedBy, ID: 4}}},
+	{title: "Release notes for the TUI", status: task.StatusTodo, priority: task.PriorityLow, links: []task.Link{{Type: task.LinkBlockedBy, ID: "t0004"}}},
 }
 
 type harness struct {
@@ -112,6 +113,7 @@ func newStore(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatalf("store.Init: %v", err)
 	}
+	t.Cleanup(task.UseSequentialIDsForTest())
 	return st
 }
 
@@ -236,16 +238,25 @@ func (h *harness) screen() string {
 	return strings.Join(lines, "\n")
 }
 
+// tid is the identifier the n-th task a test creates is given, and num is
+// its inverse, so that tests can keep naming fixture tasks by number.
+func tid(n int) string { return fmt.Sprintf("t%04d", n) }
+
+func num(id string) int {
+	n, _ := strconv.Atoi(strings.TrimPrefix(id, "t"))
+	return n
+}
+
 func (h *harness) find(id int) *task.Task {
 	h.t.Helper()
-	tk, err := h.st.Find(id)
+	tk, err := h.st.Find(tid(id))
 	if err != nil {
 		h.t.Fatalf("Find(%d): %v", id, err)
 	}
 	return tk
 }
 
-func (h *harness) selected() int { return h.m.selID }
+func (h *harness) selected() int { return num(h.m.selID) }
 
 func (h *harness) toastsText() string {
 	var parts []string
@@ -259,8 +270,8 @@ func (h *harness) toastsText() string {
 // without depending on where id sits in the list.
 func (h *harness) selectTask(id int) {
 	h.t.Helper()
-	h.m.goTo(id)
-	if h.m.selID != id {
+	h.m.goTo(tid(id))
+	if h.m.selID != tid(id) {
 		h.t.Fatalf("could not select #%d", id)
 	}
 }

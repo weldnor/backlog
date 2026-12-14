@@ -4,6 +4,7 @@ import { deleteTask, getRepo, getTask, patchTask, type PatchTaskBody, type TaskV
 import { BoardView } from "./components/BoardView";
 import { EmptyResult } from "./components/EmptyResult";
 import { FilterRow } from "./components/FilterRow";
+import { LegacyIdsBanner } from "./components/LegacyIdsBanner";
 import { LegacyLayoutBanner } from "./components/LegacyLayoutBanner";
 import { hasOpenLayer } from "./components/LayeredDialog";
 import { ListView } from "./components/ListView";
@@ -137,7 +138,7 @@ export function App() {
   const { theme, toggle: toggleTheme } = useTheme();
   const { confirm, askReason, dialogs } = useDialogs();
   const { toast, show: showToast, dismiss: dismissToast } = useToast();
-  const [menu, setMenu] = useState<{ id: number; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
   const { all, visible, loadError, refresh } = useTasks({
     status: state.status,
@@ -191,7 +192,7 @@ export function App() {
     });
   }, [visible, state.query]);
 
-  function openTask(id: number) {
+  function openTask(id: string) {
     getTask(id)
       .then((task) => dispatch({ type: "open_read", task }))
       .catch((err) => dispatch({ type: "set_error", error: message(err) }));
@@ -235,7 +236,7 @@ export function App() {
 
   // handleMove applies a board drag-and-drop: it performs the same status edit
   // the dialog performs, independent of whichever task the dialog has open.
-  async function handleMove(id: number, status: string) {
+  async function handleMove(id: string, status: string) {
     const t = all.find((x) => x.id === id);
     if (!t || t.status === status) return;
     let body: PatchTaskBody;
@@ -257,9 +258,13 @@ export function App() {
   // reloads, so the banner goes away once the files have been moved (by
   // `validate --fix`, or one by one as tasks are saved from the UI).
   const [legacyFiles, setLegacyFiles] = useState(0);
+  const [legacyIds, setLegacyIds] = useState(0);
   useEffect(() => {
     getRepo()
-      .then((repo) => setLegacyFiles(repo.legacy_files ?? 0))
+      .then((repo) => {
+        setLegacyFiles(repo.legacy_files ?? 0);
+        setLegacyIds(repo.legacy_ids ?? 0);
+      })
       .catch(() => {});
   }, [all]);
 
@@ -279,6 +284,7 @@ export function App() {
 
       <main className="main">
         <LegacyLayoutBanner count={legacyFiles} />
+        <LegacyIdsBanner count={legacyIds} />
 
         <FilterRow
           all={all}

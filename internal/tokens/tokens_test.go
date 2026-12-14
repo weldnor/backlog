@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/weldnor/backlog/internal/task"
@@ -98,13 +99,14 @@ func TestParseQuery(t *testing.T) {
 }
 
 func mk(id int, status, priority, assignee, title, body string, tags ...string) *task.Task {
-	return &task.Task{ID: id, Status: status, Priority: priority, Assignee: assignee, Title: title, Body: body, Tags: tags}
+	return &task.Task{ID: strconv.Itoa(id), Status: status, Priority: priority, Assignee: assignee, Title: title, Body: body, Tags: tags}
 }
 
 func ids(tasks []*task.Task) []int {
 	out := []int{}
 	for _, t := range tasks {
-		out = append(out, t.ID)
+		n, _ := strconv.Atoi(t.ID)
+		out = append(out, n)
 	}
 	return out
 }

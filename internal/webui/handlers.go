@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"strconv"
 	"strings"
 
+	"github.com/weldnor/backlog/internal/migrate"
 	"github.com/weldnor/backlog/internal/ops"
 	"github.com/weldnor/backlog/internal/store"
 	"github.com/weldnor/backlog/internal/task"
@@ -41,7 +41,27 @@ func deref(s *string) string {
 // mirroring taskview.LinkView.
 type linkJSON struct {
 	Type string `json:"type"`
-	ID   int    `json:"id"`
+	ID   jsonID `json:"id"`
+}
+
+// jsonID is a task identifier in a request body. It is a string, as the API
+// reports it, but a bare number is still taken so that a client written when
+// identifiers were sequential integers keeps working against a backlog that
+// has not been migrated.
+type jsonID string
+
+func (j *jsonID) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*j = jsonID(s)
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err != nil {
+		return fmt.Errorf("a task identifier must be a string")
+	}
+	*j = jsonID(n.String())
+	return nil
 }
 
 // fromJSONLinks converts request-supplied links to the internal model as
@@ -49,7 +69,7 @@ type linkJSON struct {
 func fromJSONLinks(raw []linkJSON) []task.Link {
 	out := make([]task.Link, 0, len(raw))
 	for _, l := range raw {
-		out = append(out, task.Link{Type: l.Type, ID: l.ID})
+		out = append(out, task.Link{Type: l.Type, ID: string(l.ID)})
 	}
 	return out
 }
@@ -75,23 +95,28 @@ func newMux(st *store.Store, opts Options) (*http.ServeMux, error) {
 
 // repoInfo is the JSON shape of GET /api/repo: just enough for the UI's top
 // bar chip (project name, git branch) and version string, none of which is
-// per-task, plus how many task files are still in the old flat layout so the
-// UI can warn about them.
+// per-task, plus how many task files are still in the old flat layout and how
+// many tasks still carry a sequential number, so the UI can warn about them.
 type repoInfo struct {
 	Name        string `json:"name"`
 	Branch      string `json:"branch"`
 	Version     string `json:"version"`
 	LegacyFiles int    `json:"legacy_files"`
+	// LegacyIDs counts tasks that `backlog migrate` would give a random
+	// identifier.
+	LegacyIDs int `json:"legacy_ids"`
 }
 
 func handleRepoInfo(st *store.Store, opts Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		legacy, _ := st.LegacyFiles()
+		_, legacyIDs, _ := migrate.Status(st)
 		writeJSON(w, repoInfo{
 			Name:        filepath.Base(st.Project),
 			Branch:      store.Provenance(st.Project).Branch,
 			Version:     opts.Version,
 			LegacyFiles: len(legacy),
+			LegacyIDs:   legacyIDs,
 		})
 	}
 }
@@ -103,7 +128,7 @@ func handleListTasks(st *store.Store) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		task.SortByPriorityThenID(tasks)
+		task.SortByPriorityThenCreated(tasks)
 		writeJSON(w, taskview.Views(tasks))
 	}
 }
@@ -365,11 +390,11 @@ func hasAllTags(t *task.Task, tags []string) bool {
 	return true
 }
 
-func pathID(r *http.Request) (int, error) {
+func pathID(r *http.Request) (string, error) {
 	raw := r.PathValue("id")
-	id, err := strconv.Atoi(strings.TrimLeft(raw, "#"))
-	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("%q is not a task identifier", raw)
+	id, ok := task.NormalizeID(strings.TrimLeft(raw, "#"))
+	if !ok {
+		return "", fmt.Errorf("%q is not a task identifier", raw)
 	}
 	return id, nil
 }

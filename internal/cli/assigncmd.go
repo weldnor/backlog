@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/weldnor/backlog/internal/task"
 	"strings"
 
 	"github.com/weldnor/backlog/internal/ops"
@@ -62,9 +63,9 @@ func runAssign(env Env, args []string) error {
 		return writeJSON(env.Stdout, view(t))
 	}
 	if t.Assignee == "" {
-		fmt.Fprintf(env.Stdout, "unassigned %03d  %s\n", t.ID, t.Title)
+		fmt.Fprintf(env.Stdout, "unassigned %s  %s\n", task.DisplayID(t.ID), t.Title)
 	} else {
-		fmt.Fprintf(env.Stdout, "assigned %03d  %s  to %s\n", t.ID, t.Title, t.Assignee)
+		fmt.Fprintf(env.Stdout, "assigned %s  %s  to %s\n", task.DisplayID(t.ID), t.Title, t.Assignee)
 	}
 	return nil
 }

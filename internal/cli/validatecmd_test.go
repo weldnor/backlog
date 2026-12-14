@@ -27,7 +27,7 @@ func TestValidateExitStatus(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()
 		h.mustRun("add", "A finding")
-		editTask(t, h, "001-a-finding.md", func(s string) string {
+		editTask(t, h, "t0001-a-finding.md", func(s string) string {
 			return strings.Replace(s, "title: A finding\n", "title: A finding\nowner: someone\n", 1)
 		})
 
@@ -44,7 +44,7 @@ func TestValidateExitStatus(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()
 		h.mustRun("add", "A finding")
-		editTask(t, h, "001-a-finding.md", func(s string) string {
+		editTask(t, h, "t0001-a-finding.md", func(s string) string {
 			return strings.Replace(s, "title: A finding\n", "title: A finding\nowner: someone\n", 1)
 		})
 
@@ -56,7 +56,7 @@ func TestValidateExitStatus(t *testing.T) {
 	t.Run("errors exit non-zero", func(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()
-		writeRaw(t, h, "001-broken.md", "---\nid: 1\ntitle: [unclosed\n---\n")
+		writeRaw(t, h, "t0001-broken.md", "---\nid: 1\ntitle: [unclosed\n---\n")
 
 		code, _, stderr := h.run("validate")
 		if code == 0 {
@@ -71,9 +71,9 @@ func TestValidateExitStatus(t *testing.T) {
 func TestValidateJSONOutput(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
-	writeRaw(t, h, "001-broken.md", "---\nid: 1\ntitle: [unclosed\n---\n")
+	writeRaw(t, h, "t0001-broken.md", "---\nid: 1\ntitle: [unclosed\n---\n")
 	h.mustRun("add", "A finding")
-	editTask(t, h, "002-a-finding.md", func(s string) string {
+	editTask(t, h, "t0002-a-finding.md", func(s string) string {
 		return strings.Replace(s, "title: A finding", "title: A renamed finding", 1)
 	})
 
@@ -111,12 +111,12 @@ func TestValidateHumanOutputGroupsByFileAndFlagsRepairability(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	h.mustRun("add", "A finding")
-	editTask(t, h, "001-a-finding.md", func(s string) string {
+	editTask(t, h, "t0001-a-finding.md", func(s string) string {
 		return strings.Replace(s, "title: A finding", "title: A renamed finding", 1)
 	})
 
 	stdout := h.mustRun("validate")
-	if !strings.Contains(stdout, ".backlog/tasks/new/001-a-finding.md") {
+	if !strings.Contains(stdout, ".backlog/tasks/new/t0001-a-finding.md") {
 		t.Errorf("the finding is not grouped under its file:\n%s", stdout)
 	}
 	if !strings.Contains(stdout, "--fix") {
@@ -131,7 +131,7 @@ func TestValidateFixReportsWhatItChanged(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	h.mustRun("add", "A finding")
-	editTask(t, h, "001-a-finding.md", func(s string) string {
+	editTask(t, h, "t0001-a-finding.md", func(s string) string {
 		return strings.Replace(s, "title: A finding", "title: A renamed finding", 1)
 	})
 
@@ -142,7 +142,7 @@ func TestValidateFixReportsWhatItChanged(t *testing.T) {
 	if !strings.Contains(stdout, "renamed") {
 		t.Errorf("the repair was not reported:\n%s", stdout)
 	}
-	if _, err := os.Stat(h.taskPath("new", "001-a-renamed-finding.md")); err != nil {
+	if _, err := os.Stat(h.taskPath("new", "t0001-a-renamed-finding.md")); err != nil {
 		t.Errorf("the file was not renamed: %v", err)
 	}
 	if !strings.Contains(h.mustRun("validate"), "no problems found") {

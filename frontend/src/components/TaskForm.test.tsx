@@ -15,7 +15,7 @@ vi.mock("../api", async () => {
   return { ...actual, createTaskWithStatus, deleteTask };
 });
 
-function task(over: Partial<TaskView> & { id: number; title: string }): TaskView {
+function task(over: Partial<TaskView> & { id: string; title: string }): TaskView {
   return {
     status: "new",
     priority: "medium",
@@ -36,7 +36,7 @@ function task(over: Partial<TaskView> & { id: number; title: string }): TaskView
   };
 }
 
-const tasks = [task({ id: 11, title: "Existing task", tags: ["ui", "urgent"] })];
+const tasks = [task({ id: "11", title: "Existing task", tags: ["ui", "urgent"] })];
 
 function setup(prefill?: Partial<import("../tokens").ParsedDraft> | null) {
   const onClose = vi.fn();
@@ -66,7 +66,7 @@ afterEach(cleanup);
 describe("TaskForm", () => {
   it("sends every field on a full-context create and closes on success", async () => {
     const user = userEvent.setup();
-    createTaskWithStatus.mockResolvedValue(task({ id: 60, title: "Full context", status: "todo" }));
+    createTaskWithStatus.mockResolvedValue(task({ id: "60", title: "Full context", status: "todo" }));
     const { onClose, onCreated, showToast } = setup();
 
     await user.type(screen.getByPlaceholderText("Task title"), "Full context");
@@ -103,7 +103,7 @@ describe("TaskForm", () => {
 
   it("keeps the form open and empty after Create and add another", async () => {
     const user = userEvent.setup();
-    createTaskWithStatus.mockResolvedValue(task({ id: 61, title: "First one" }));
+    createTaskWithStatus.mockResolvedValue(task({ id: "61", title: "First one" }));
     const { onClose } = setup();
 
     await user.type(screen.getByPlaceholderText("Task title"), "First one");

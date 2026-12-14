@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { TaskView } from "../api";
 import { BoardView } from "./BoardView";
 
-function task(over: Partial<TaskView> & { id: number; title: string; status: string }): TaskView {
+function task(over: Partial<TaskView> & { id: string; title: string; status: string }): TaskView {
   return {
     priority: "medium",
     reason: "",
@@ -38,8 +38,8 @@ function dataTransferStub(): DataTransfer {
 }
 
 const tasks = [
-  task({ id: 1, title: "Alpha bug", status: "doing", priority: "high", tags: ["ui"], assignee: "ann" }),
-  task({ id: 2, title: "Beta chore", status: "todo" }),
+  task({ id: "1", title: "Alpha bug", status: "doing", priority: "high", tags: ["ui"], assignee: "ann" }),
+  task({ id: "2", title: "Beta chore", status: "todo" }),
 ];
 
 const column = (label: string) =>
@@ -82,7 +82,7 @@ describe("BoardView", () => {
     fireEvent.dragOver(rail, { dataTransfer: dt });
     fireEvent.drop(rail, { dataTransfer: dt });
 
-    expect(onMove).toHaveBeenCalledWith(2, "doing");
+    expect(onMove).toHaveBeenCalledWith("2", "doing");
   });
 
   it("copies the column's visible tasks as a markdown list", async () => {

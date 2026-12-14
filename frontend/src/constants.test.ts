@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { descExcerpt, LABEL_COLORS, tagChipStyle, tagColor } from "./constants";
+import { descExcerpt, LABEL_COLORS, padId, tagChipStyle, tagColor } from "./constants";
 
 describe("tagColor", () => {
   it("gives a tag the same label colour every time, ignoring case", () => {
@@ -51,5 +51,13 @@ describe("descExcerpt", () => {
   it("is empty for a description with only headings", () => {
     expect(descExcerpt("## Only a heading")).toBe("");
     expect(descExcerpt("")).toBe("");
+  });
+});
+
+describe("padId", () => {
+  it("pads a legacy sequential number and leaves a random identifier alone", () => {
+    expect(padId("7")).toBe("007");
+    expect(padId("1234")).toBe("1234");
+    expect(padId("k7f3a")).toBe("k7f3a");
   });
 });

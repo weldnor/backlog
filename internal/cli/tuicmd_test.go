@@ -21,8 +21,8 @@ func TestTUIRefusals(t *testing.T) {
 	t.Run("unknown task", func(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()
-		code, stdout, stderr := h.run("tui", "999")
-		if code == 0 || stdout != "" || !strings.Contains(stderr, "no such task: 999") {
+		code, stdout, stderr := h.run("tui", "t0999")
+		if code == 0 || stdout != "" || !strings.Contains(stderr, "no such task: t0999") {
 			t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 		}
 	})

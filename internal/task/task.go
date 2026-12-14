@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -74,7 +75,7 @@ func IsTerminal(s string) bool {
 // this check, is what reports a missing target. The result is ordered the
 // same way t.Links is, for a deterministic error message.
 func Blockers(t *Task, all []*Task) []*Task {
-	byID := make(map[int]*Task, len(all))
+	byID := make(map[string]*Task, len(all))
 	for _, other := range all {
 		byID[other.ID] = other
 	}
@@ -98,7 +99,7 @@ func Blockers(t *Task, all []*Task) []*Task {
 func DescribeBlockers(blockers []*Task) string {
 	names := make([]string, 0, len(blockers))
 	for _, b := range blockers {
-		names = append(names, fmt.Sprintf("%d (%s)", b.ID, b.Status))
+		names = append(names, fmt.Sprintf("%s (%s)", b.ID, b.Status))
 	}
 	noun := "task"
 	if len(blockers) > 1 {
@@ -174,10 +175,19 @@ type Metadata struct {
 	Author  string
 	Source  Source
 	Refs    []string
+	// LegacyID is the sequential number the task carried before `backlog
+	// migrate` gave it a random identifier, in canonical form, and empty for
+	// a task that never had one. It keeps an old number written in a commit
+	// message, a pull request or a link on a branch older than the migration
+	// resolvable to the task it meant.
+	LegacyID string
 }
 
+// MetaLegacyID is the metadata key LegacyID is written under.
+const MetaLegacyID = "legacy-id"
+
 // MetadataKeys is the closed set of keys permitted under `metadata`.
-var MetadataKeys = []string{"schema", "created", "author", "source", "refs"}
+var MetadataKeys = []string{"schema", "created", "author", "source", "refs", MetaLegacyID}
 
 // SourceKeys is the closed set of keys permitted under `metadata.source`.
 var SourceKeys = []string{"files", "branch", "commit"}
@@ -216,7 +226,7 @@ func ValidLinkType(s string) bool {
 // `backlog validate` is what notices a target that does not exist.
 type Link struct {
 	Type string
-	ID   int
+	ID   string
 }
 
 // NormalizeLinks removes duplicate (type, id) pairs while preserving the
@@ -242,7 +252,9 @@ var TopLevelKeys = []string{"id", "title", "priority", "reason", "assignee", "ta
 
 // Task is one backlog entry.
 type Task struct {
-	ID    int
+	// ID is the identifier in canonical form: a random string such as
+	// `k7f3a`, or a legacy number such as `7` - see NewID.
+	ID    string
 	Title string
 	// Status is the folder the file lies in, or for a file still in the old
 	// flat layout the status its frontmatter declares. It is never written
@@ -341,21 +353,43 @@ func (t *Task) HasTag(tag string) bool {
 	return false
 }
 
-// SortByID orders tasks by ascending identifier, which is the deterministic
-// order every listing uses.
-func SortByID(tasks []*Task) {
-	sort.SliceStable(tasks, func(i, j int) bool { return tasks[i].ID < tasks[j].ID })
+// Before reports whether a comes before b in the deterministic order every
+// listing uses: oldest first by metadata.created, then by identifier. Random
+// identifiers carry no order of their own, so creation time is what keeps a
+// listing reading from oldest to newest the way sequential numbers once did.
+// A task whose timestamp cannot be read sorts after those whose can.
+func Before(a, b *Task) bool {
+	ta, oka := createdTime(a)
+	tb, okb := createdTime(b)
+	switch {
+	case oka && okb && !ta.Equal(tb):
+		return ta.Before(tb)
+	case oka != okb:
+		return oka
+	}
+	return CompareIDs(a.ID, b.ID) < 0
 }
 
-// SortByPriorityThenID orders tasks from most to least severe, breaking ties by
-// ascending identifier. This is the order `list` reports. Search is left out of
-// it deliberately: it keeps its own ranking by where the query matched.
-func SortByPriorityThenID(tasks []*Task) {
+func createdTime(t *Task) (time.Time, bool) {
+	v, err := time.Parse(time.RFC3339Nano, t.Meta.Created)
+	return v, err == nil
+}
+
+// SortByCreated orders tasks oldest first, see Before.
+func SortByCreated(tasks []*Task) {
+	sort.SliceStable(tasks, func(i, j int) bool { return Before(tasks[i], tasks[j]) })
+}
+
+// SortByPriorityThenCreated orders tasks from most to least severe, breaking
+// ties oldest first (see Before). This is the order `list` reports. Search is
+// left out of it deliberately: it keeps its own ranking by where the query
+// matched.
+func SortByPriorityThenCreated(tasks []*Task) {
 	sort.SliceStable(tasks, func(i, j int) bool {
 		ri, rj := PriorityRank(tasks[i].Priority), PriorityRank(tasks[j].Priority)
 		if ri != rj {
 			return ri < rj
 		}
-		return tasks[i].ID < tasks[j].ID
+		return Before(tasks[i], tasks[j])
 	})
 }

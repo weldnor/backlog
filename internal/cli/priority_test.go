@@ -39,7 +39,7 @@ func TestAddPriority(t *testing.T) {
 		if got.Priority != task.PriorityMedium {
 			t.Errorf("Priority = %q, want %q", got.Priority, task.PriorityMedium)
 		}
-		file := readTaskFile(t, h.taskPath("new", "001-a-finding.md"))
+		file := readTaskFile(t, h.taskPath("new", "t0001-a-finding.md"))
 		if !strings.Contains(file, "priority: medium") {
 			t.Errorf("the default was not written to the file:\n%s", file)
 		}
@@ -83,10 +83,10 @@ func TestSetPriority(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()
 		h.mustRun("add", "A finding")
-		h.mustRun("set", "1", "--priority", "high")
+		h.mustRun("set", "t0001", "--priority", "high")
 
 		var got TaskView
-		decode(t, h.mustRun("show", "1", "--json"), &got)
+		decode(t, h.mustRun("show", "t0001", "--json"), &got)
 		if got.Priority != task.PriorityHigh {
 			t.Errorf("Priority = %q, want high", got.Priority)
 		}
@@ -94,7 +94,7 @@ func TestSetPriority(t *testing.T) {
 			t.Errorf("Status = %q, want it unchanged", got.Status)
 		}
 		// Status is what decides the folder, so the file must not move.
-		if _, err := os.Stat(h.taskPath("new", "001-a-finding.md")); err != nil {
+		if _, err := os.Stat(h.taskPath("new", "t0001-a-finding.md")); err != nil {
 			t.Errorf("the task left the tasks directory: %v", err)
 		}
 	})
@@ -103,10 +103,10 @@ func TestSetPriority(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()
 		h.mustRun("add", "A finding")
-		h.mustRun("set", "1", "doing", "--priority", "low")
+		h.mustRun("set", "t0001", "doing", "--priority", "low")
 
 		var got TaskView
-		decode(t, h.mustRun("show", "1", "--json"), &got)
+		decode(t, h.mustRun("show", "t0001", "--json"), &got)
 		if got.Status != task.StatusDoing || got.Priority != task.PriorityLow {
 			t.Errorf("Status = %q, Priority = %q, want doing and low", got.Status, got.Priority)
 		}
@@ -116,10 +116,10 @@ func TestSetPriority(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()
 		h.mustRun("add", "A finding")
-		path := h.taskPath("new", "001-a-finding.md")
+		path := h.taskPath("new", "t0001-a-finding.md")
 		before := readTaskFile(t, path)
 
-		code, _, stderr := h.run("set", "1", "--priority", "urgent")
+		code, _, stderr := h.run("set", "t0001", "--priority", "urgent")
 		if code == 0 {
 			t.Error("an unknown priority was accepted")
 		}
@@ -136,7 +136,7 @@ func TestSetPriority(t *testing.T) {
 		h.initBacklog()
 		h.mustRun("add", "A finding")
 
-		code, _, stderr := h.run("set", "1")
+		code, _, stderr := h.run("set", "t0001")
 		if code == 0 {
 			t.Error("set with nothing to change succeeded")
 		}
@@ -163,10 +163,10 @@ func TestListGroupsByStatusAndKeepsPriorityOrder(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	seed(t, h)
-	h.mustRun("set", "1", "doing")
-	h.mustRun("set", "2", "todo")
-	h.mustRun("set", "3", "todo")
-	h.mustRun("set", "4", "todo")
+	h.mustRun("set", "t0001", "doing")
+	h.mustRun("set", "t0002", "todo")
+	h.mustRun("set", "t0003", "todo")
+	h.mustRun("set", "t0004", "todo")
 
 	stdout := h.mustRun("list")
 	todo, doing := strings.Index(stdout, "todo ("), strings.Index(stdout, "doing (")
@@ -249,7 +249,7 @@ func TestShowDisplaysPriority(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "A finding", "--priority", "high")
 
-	if stdout := h.mustRun("show", "1"); !strings.Contains(stdout, "priority high") {
+	if stdout := h.mustRun("show", "t0001"); !strings.Contains(stdout, "priority high") {
 		t.Errorf("show did not display the priority:\n%s", stdout)
 	}
 }
@@ -268,7 +268,7 @@ func TestJSONCarriesPriorityEverywhere(t *testing.T) {
 	})
 	t.Run("show", func(t *testing.T) {
 		var got TaskView
-		decode(t, h.mustRun("show", "1", "--json"), &got)
+		decode(t, h.mustRun("show", "t0001", "--json"), &got)
 		if got.Priority != task.PriorityHigh {
 			t.Errorf("Priority = %q", got.Priority)
 		}
@@ -299,14 +299,14 @@ func TestJSONCarriesPriorityEverywhere(t *testing.T) {
 	})
 	t.Run("set", func(t *testing.T) {
 		var got TaskView
-		decode(t, h.mustRun("set", "1", "--priority", "medium", "--json"), &got)
+		decode(t, h.mustRun("set", "t0001", "--priority", "medium", "--json"), &got)
 		if got.Priority != task.PriorityMedium {
 			t.Errorf("Priority = %q", got.Priority)
 		}
 	})
 	t.Run("rm", func(t *testing.T) {
 		var got TaskView
-		decode(t, h.mustRun("rm", "2", "--json"), &got)
+		decode(t, h.mustRun("rm", "t0002", "--json"), &got)
 		if got.Priority != task.PriorityLow {
 			t.Errorf("Priority = %q", got.Priority)
 		}
@@ -345,7 +345,7 @@ func TestSearchOrderIgnoresPriority(t *testing.T) {
 	decode(t, h.mustRun("search", "cache", "--json"), &got)
 	ids := make([]string, 0, len(got))
 	for _, r := range got {
-		ids = append(ids, itoa(r.Task.ID))
+		ids = append(ids, num(r.Task.ID))
 	}
 	// Title matches first in ascending identifier order, then the body match,
 	// unchanged by the fact that 2 and 3 are the high ones.

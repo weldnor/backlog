@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 function task(over: Partial<TaskView> = {}): TaskView {
   return {
-    id: 7,
+    id: "7",
     title: "Add fuzzy search",
     status: "todo",
     priority: "high",
@@ -53,12 +53,12 @@ describe("TaskCard", () => {
     render(<TaskCard task={task()} onOpen={onOpen} />);
 
     await user.click(screen.getByRole("button"));
-    expect(onOpen).toHaveBeenCalledWith(7);
+    expect(onOpen).toHaveBeenCalledWith("7");
 
     onOpen.mockClear();
     screen.getByRole("button").focus();
     await user.keyboard("{Enter}");
-    expect(onOpen).toHaveBeenCalledWith(7);
+    expect(onOpen).toHaveBeenCalledWith("7");
   });
 
   it("carries the task id through the drag and marks itself dragging", () => {
@@ -77,6 +77,6 @@ describe("TaskCard id and menu", () => {
     render(<TaskCard task={task()} onOpen={() => {}} onMenu={onMenu} />);
     expect(screen.getByText("007")).toBeTruthy();
     await userEvent.pointer({ keys: "[MouseRight]", target: screen.getByRole("button") });
-    expect(onMenu).toHaveBeenCalledWith(7, expect.any(Number), expect.any(Number));
+    expect(onMenu).toHaveBeenCalledWith("7", expect.any(Number), expect.any(Number));
   });
 });

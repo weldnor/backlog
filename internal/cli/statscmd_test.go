@@ -9,8 +9,8 @@ func TestStatsCountsByStatusPriorityAndTag(t *testing.T) {
 	h := newHarness(t)
 	h.initBacklog()
 	seed(t, h) // One(low), Two(high, bug), Three(medium), Four(high)
-	h.mustRun("set", "1", "done")
-	h.mustRun("set", "2", "declined", "--reason", "not worth it")
+	h.mustRun("set", "t0001", "done")
+	h.mustRun("set", "t0002", "declined", "--reason", "not worth it")
 
 	var got StatsView
 	decode(t, h.mustRun("stats", "--json"), &got)
@@ -34,7 +34,7 @@ func TestStatsOpenAverageAgeCountsOnlyNonTerminal(t *testing.T) {
 	h.initBacklog()
 	h.mustRun("add", "Still open")
 	h.mustRun("add", "Finished")
-	h.mustRun("set", "2", "done")
+	h.mustRun("set", "t0002", "done")
 
 	var got StatsView
 	decode(t, h.mustRun("stats", "--json"), &got)

@@ -79,13 +79,13 @@ func writeTaskLines(w io.Writer, tasks []*task.Task) {
 		}
 		fmt.Fprintf(w, "invalid status (%d)\n", len(unknown))
 		for _, t := range unknown {
-			fmt.Fprintf(w, "  %03d  %s  [status: %s]\n", t.ID, t.Title, t.Status)
+			fmt.Fprintf(w, "  %-5s  %s  [status: %s]\n", task.DisplayID(t.ID), t.Title, t.Status)
 		}
 	}
 }
 
 func taskLine(t *task.Task) string {
-	line := fmt.Sprintf("%03d  %-6s  %s", t.ID, t.Priority, t.Title)
+	line := fmt.Sprintf("%-5s  %-6s  %s", task.DisplayID(t.ID), t.Priority, t.Title)
 	if t.Assignee != "" {
 		line += "  @" + t.Assignee
 	}

@@ -1,18 +1,18 @@
-◆ backlog  demo                                                                                                   view list  sort priority, id  ● live
+◆ backlog  demo                                                                                                  view list  sort priority, age  ● live
  STATUS               │ / filter: none                                                     7 of 7  │
- ≡ all              7 │    ID P TITLE                                   TAGS         WHO       AGE │ #3 · ◌ new · ▲ high
+ ≡ all              7 │     ID P TITLE                                  TAGS         WHO       AGE │ #t0003 · ◌ new · ▲ high
  ◌ new              2 │ ◌ NEW 2                                                                    │
- ○ todo             2 │›    3 ▲ Origin header not checked on PATCH      #webui #sec…            4d │ Origin header not checked on PATCH
- ◐ doing            1 │     2 ● Filter drops tasks with uppercase tags  #webui                  3d │
+ ○ todo             2 │› t0003 ▲ Origin header not checked on PATCH     #webui #sec…            4d │ Origin header not checked on PATCH
+ ◐ doing            1 │  t0002 ● Filter drops tasks with uppercase tags #webui                  3d │
  ● done             1 │ ○ TODO 2                                                                   │ tags      #webui #security
- ⊘ declined         1 │     1 ▲ Watcher misses renames on Windows       #tui #store  anton      2d │ assignee  — unassigned
-                      │     7 ▽ Release notes for the TUI                                       9d │ created   2026-12-10 00:00 · agent
+ ⊘ declined         1 │  t0001 ▲ Watcher misses renames on Windows      #tui #store  anton      2d │ assignee  — unassigned
+                      │  t0007 ▽ Release notes for the TUI                                      9d │ created   2026-12-10 00:00 · agent
  PRIORITY             │ ◐ DOING 1                                                                  │ source    —
- ▲ high             2 │     4 ● Board columns overflow at 80 columns    #tui         claude     5d │ files     —
+ ▲ high             2 │  t0004 ● Board columns overflow at 80 columns   #tui         claude     5d │ files     —
  ● medium           3 │ ● DONE 1                                                                   │ links     —
- ▽ low              2 │     6 ● Add a version command                                           8d │ ────────────────────────────────────────────────
+ ▽ low              2 │  t0006 ● Add a version command                                          8d │ ────────────────────────────────────────────────
                       │ ⊘ DECLINED 1                                                               │ The web UI accepts a PATCH from any origin.
- TAGS                 │     5 ▽ Flaky end-to-end serve test                                     7d │
+ TAGS                 │  t0005 ▽ Flaky end-to-end serve test                                    7d │
  #tui               2 │                                                                            │
  #webui             2 │                                                                            │
  #security          1 │                                                                            │

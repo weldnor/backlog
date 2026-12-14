@@ -67,7 +67,7 @@ type BlockedError struct {
 }
 
 func (e *BlockedError) Error() string {
-	return fmt.Sprintf("task %d cannot be marked done: %s; finish, decline, or unlink it first",
+	return fmt.Sprintf("task %s cannot be marked done: %s; finish, decline, or unlink it first",
 		e.Task.ID, task.DescribeBlockers(e.Blockers))
 }
 

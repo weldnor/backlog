@@ -36,7 +36,7 @@ type Options struct {
 	// works; every mouse action also has a key.
 	NoMouse bool
 	// ID, when non-zero, opens with that task selected and its detail shown.
-	ID int
+	ID string
 	// Version is the running binary's version, for validate's skill check.
 	Version string
 
@@ -76,20 +76,20 @@ type Model struct {
 	branch  string
 
 	all   []*task.Task
-	known map[int]bool
+	known map[string]bool
 	fp    fingerprint
 
 	view          mode // modeList or modeBoard
 	detail        bool
 	detailScroll  int
-	selID         int
+	selID         string
 	selIdx        int
 	boardCol      int
 	listOffset    int
 	sidebarToggle bool
 	sideStatus    string // "" for every status
 	foldToggle    bool
-	sortByID      bool
+	sortByAge     bool
 
 	query string
 	q     tokens.Query
@@ -97,11 +97,11 @@ type Model struct {
 	overlay mode // "" when no dialog is open
 	input   textinput.Model
 	inputOp string // rename, tags, assign, link
-	inputID int
+	inputID string
 
-	declineID  int
+	declineID  string
 	blocked    *blockedState
-	confirmID  int
+	confirmID  string
 	cap        *captureState
 	editErr    *editState
 	views      []savedView
@@ -144,7 +144,7 @@ func New(st *store.Store, opts Options) (*Model, error) {
 		project: filepath.Base(st.Project),
 		branch:  store.Provenance(st.Project).Branch,
 		view:    modeList,
-		known:   map[int]bool{},
+		known:   map[string]bool{},
 		selIdx:  0,
 	}
 	if opts.ASCII {
@@ -160,7 +160,7 @@ func New(st *store.Store, opts Options) (*Model, error) {
 	if opts.Filter != "" {
 		m.setQuery(opts.Filter)
 	}
-	if opts.ID != 0 {
+	if opts.ID != "" {
 		m.selID = opts.ID
 		m.detail = true
 		if m.view == modeBoard {
@@ -372,7 +372,7 @@ func (m *Model) mainAction(act action) tea.Cmd {
 	case actFold:
 		m.foldToggle = !m.foldToggle
 	case actSort:
-		m.sortByID = !m.sortByID
+		m.sortByAge = !m.sortByAge
 		m.ensureSelection()
 	case actNextMatch:
 		m.move(1, true)
@@ -429,8 +429,8 @@ func (m *Model) taskAction(act action) tea.Cmd {
 	case actEditor:
 		return m.openEditor(t)
 	case actCopyID:
-		m.notify(toastOK, "copied "+itoa(t.ID))
-		return tea.SetClipboard(itoa(t.ID))
+		m.notify(toastOK, "copied "+t.ID)
+		return tea.SetClipboard(t.ID)
 	case actCopyPath:
 		rel, err := filepath.Rel(m.st.Project, t.Path)
 		if err != nil {
@@ -455,18 +455,18 @@ func (m *Model) load(announce bool) error {
 		return err
 	}
 	if announce {
-		var fresh []int
+		var fresh []string
 		for _, t := range tasks {
 			if !m.known[t.ID] {
 				fresh = append(fresh, t.ID)
 			}
 		}
-		sort.Ints(fresh)
+		sort.Slice(fresh, func(i, j int) bool { return task.CompareIDs(fresh[i], fresh[j]) < 0 })
 		for _, id := range fresh {
-			m.notify(toastInfo, m.g.reload+" #"+itoa(id)+" added outside the TUI")
+			m.notify(toastInfo, m.g.reload+" #"+id+" added outside the TUI")
 		}
 	}
-	m.known = make(map[int]bool, len(tasks))
+	m.known = make(map[string]bool, len(tasks))
 	for _, t := range tasks {
 		m.known[t.ID] = true
 	}
@@ -484,7 +484,7 @@ func (m *Model) reload(announce bool) {
 	m.ensureSelection()
 }
 
-func (m *Model) find(id int) *task.Task {
+func (m *Model) find(id string) *task.Task {
 	for _, t := range m.all {
 		if t.ID == id {
 			return t
@@ -495,7 +495,7 @@ func (m *Model) find(id int) *task.Task {
 
 // current is the selected task, nil when nothing is selected.
 func (m *Model) current() *task.Task {
-	if m.selID == 0 {
+	if m.selID == "" {
 		return nil
 	}
 	return m.find(m.selID)
@@ -522,10 +522,10 @@ func statusRank(s string) int {
 }
 
 func (m *Model) sortTasks(tasks []*task.Task) {
-	if m.sortByID {
-		task.SortByID(tasks)
+	if m.sortByAge {
+		task.SortByCreated(tasks)
 	} else {
-		task.SortByPriorityThenID(tasks)
+		task.SortByPriorityThenCreated(tasks)
 	}
 }
 
@@ -563,7 +563,7 @@ func (m *Model) navigable() []*task.Task {
 	return m.listed()
 }
 
-func indexOf(tasks []*task.Task, id int) int {
+func indexOf(tasks []*task.Task, id string) int {
 	for i, t := range tasks {
 		if t.ID == id {
 			return i
@@ -590,7 +590,7 @@ func (m *Model) ensureSelection() {
 		return
 	}
 	if len(tasks) == 0 {
-		m.selID, m.selIdx = 0, 0
+		m.selID, m.selIdx = "", 0
 		if m.detail {
 			m.detail = false
 		}
@@ -671,7 +671,7 @@ func (m *Model) moveColumn(delta int) {
 	m.boardCol = c
 	tasks := m.column(c)
 	if len(tasks) == 0 {
-		m.selID, m.selIdx = 0, 0
+		m.selID, m.selIdx = "", 0
 		return
 	}
 	if row >= len(tasks) {

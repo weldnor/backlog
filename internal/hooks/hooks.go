@@ -21,7 +21,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"github.com/weldnor/backlog/internal/task"
@@ -143,7 +142,7 @@ func envFor(root, project, event string, t *task.Task, extra map[string]string) 
 	}
 	if t != nil {
 		env = append(env,
-			"BACKLOG_TASK_ID="+strconv.Itoa(t.ID),
+			"BACKLOG_TASK_ID="+t.ID,
 			"BACKLOG_TASK_TITLE="+t.Title,
 			"BACKLOG_TASK_STATUS="+t.Status,
 			"BACKLOG_TASK_PRIORITY="+t.Priority,

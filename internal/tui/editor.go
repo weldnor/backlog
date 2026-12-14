@@ -2,7 +2,6 @@ package tui
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -23,7 +22,7 @@ import (
 // through ops, and an outside edit to any other field meanwhile survives.
 
 type editState struct {
-	id     int
+	id     string
 	name   string // the task's file name and folder, for Parse
 	folder string
 	tmp    string
@@ -83,7 +82,7 @@ func (m *Model) openEditor(t *task.Task) tea.Cmd {
 		m.notify(toastErr, m.g.fail+" "+err.Error())
 		return nil
 	}
-	f, err := os.CreateTemp("", fmt.Sprintf("backlog-%03d-*.md", t.ID))
+	f, err := os.CreateTemp("", "backlog-"+t.ID+"-*.md")
 	if err == nil {
 		_, err = f.Write(data)
 		if cerr := f.Close(); err == nil {
@@ -144,7 +143,7 @@ func (m *Model) editorDone(msg editorDoneMsg) tea.Cmd {
 		return nil
 	}
 	id := e.id
-	return m.do("edit-file", id, "#"+itoa(id)+" wrote "+strings.Join(fields, ", "), func(diag io.Writer) (*task.Task, error) {
+	return m.do("edit-file", id, "#"+id+" wrote "+strings.Join(fields, ", "), func(diag io.Writer) (*task.Task, error) {
 		return ops.Update(m.st, diag, id, change)
 	})
 }
@@ -283,7 +282,7 @@ func (m *Model) captureEditorDone(msg captureEditorMsg) {
 // application, without waiting for it.
 func (m *Model) openFile(t *task.Task) {
 	if len(t.Meta.Source.Files) == 0 {
-		m.notify(toastInfo, "#"+itoa(t.ID)+" records no files")
+		m.notify(toastInfo, "#"+t.ID+" records no files")
 		return
 	}
 	path := t.Meta.Source.Files[0]

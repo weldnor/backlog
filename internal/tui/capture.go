@@ -141,7 +141,7 @@ func (m *Model) captureAction(act action) tea.Cmd {
 			Assignee:    d.Assignee,
 			Status:      d.Status,
 		}
-		return m.do("add", 0, "added "+d.Title, func(diag io.Writer) (*task.Task, error) {
+		return m.do("add", "", "added "+d.Title, func(diag io.Writer) (*task.Task, error) {
 			return ops.Add(m.st, diag, req)
 		})
 	}
