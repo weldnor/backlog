@@ -413,7 +413,12 @@ A full-screen, keyboard-first terminal UI onto the same backlog: the
 human loop of skimming what has accumulated, opening a task, deciding on it
 and moving to the next one; agents keep using the other commands.
 
+`backlog` with no command opens it too, when standard input and output are a
+terminal and a backlog is found. Otherwise — piped, run by an agent, or
+outside any backlog — it prints the help, as it always has.
+
 ```
+backlog                              # the same as `backlog tui`, see below
 backlog tui                          # the list view
 backlog tui 7                        # open with task 7's detail shown
 backlog tui --view board --filter "!high"
@@ -483,8 +488,8 @@ change is reversed by making the opposite one.
 ### `backlog version`
 
 ```
-backlog version            # backlog 0.6.0 (b1f63b14c5ec, 2026-12-13T20:16:37Z)
-backlog version --short    # 0.6.0
+backlog version            # backlog 0.7.0 (b1f63b14c5ec, 2026-12-13T20:16:37Z)
+backlog version --short    # 0.7.0
 backlog version --json
 ```
 

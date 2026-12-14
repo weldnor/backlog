@@ -2,7 +2,7 @@
 name: backlog-capture
 description: Record a problem you noticed but are not fixing right now, so it is not lost. Use when, in the middle of unrelated work, you find a defect, a race, a flaky test, a missing check, a leaky abstraction or another concrete piece of technical debt that is outside the scope of what you were asked to do. Do not use when reviewing the backlog, planning work, or fixing the problem now.
 ---
-<!-- managed by backlog v0.6.0; checksum: 33b4839328060809aa0c836d428860b23775e8d63085fc162d9f0f1b9e0dafce -->
+<!-- managed by backlog v0.7.0; checksum: b086debf786523f3fac44d88eebf9c72a76d1bc53e5c9ccdc65fa61e448217a2 -->
 
 # Recording a finding
 

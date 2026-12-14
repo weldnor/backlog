@@ -66,3 +66,14 @@ func TestTUIRefusals(t *testing.T) {
 		}
 	})
 }
+
+// A bare 'backlog' opens the TUI only at a terminal; an agent or a pipe
+// running it inside a backlog still gets the help, not a refusal.
+func TestBareBacklogPrintsHelpWithoutATerminal(t *testing.T) {
+	h := newHarness(t)
+	h.initBacklog()
+	code, stdout, stderr := h.run()
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "Usage:") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}

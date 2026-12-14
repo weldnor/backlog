@@ -92,8 +92,11 @@ func lookup(name string) (command, bool) {
 // code. Nothing is written to stdout unless the command produced data.
 func Run(env Env, args []string) int {
 	if len(args) == 0 {
-		writeHelp(env.Stdout)
-		return 0
+		if !opensTUIByDefault(env) {
+			writeHelp(env.Stdout)
+			return 0
+		}
+		args = []string{"tui"}
 	}
 
 	switch args[0] {
@@ -134,6 +137,7 @@ func writeHelp(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  backlog <command> [options]")
+	fmt.Fprintln(w, "  backlog                       at a terminal inside a backlog, the same as 'backlog tui'")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Commands:")
 	cs := commands()
