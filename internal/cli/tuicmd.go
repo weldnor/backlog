@@ -7,11 +7,33 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 
+	"github.com/weldnor/backlog/internal/store"
 	"github.com/weldnor/backlog/internal/tui"
 )
 
 // errNotTerminal is the refusal when there is no terminal to draw on.
 var errNotTerminal = errors.New("needs an interactive terminal: standard input and output must both be a terminal")
+
+// terminalOut returns env's standard output as a file when both it and
+// standard input are a terminal, the only place the TUI can be drawn.
+func terminalOut(env Env) (*os.File, bool) {
+	out, ok := env.Stdout.(*os.File)
+	if !ok || !term.IsTerminal(out.Fd()) || !term.IsTerminal(os.Stdin.Fd()) {
+		return nil, false
+	}
+	return out, true
+}
+
+// opensTUIByDefault reports whether a bare 'backlog' opens the TUI: only for a
+// person at a terminal inside a backlog. Anywhere else — an agent, a pipe, a
+// directory with no backlog yet — it prints the help as before.
+func opensTUIByDefault(env Env) bool {
+	if _, ok := terminalOut(env); !ok {
+		return false
+	}
+	_, err := store.Discover(env.Dir)
+	return !errors.Is(err, store.ErrNotFound)
+}
 
 func runTUI(env Env, args []string) error {
 	fs := newFlagSet("tui")
@@ -50,8 +72,8 @@ func runTUI(env Env, args []string) error {
 			return err
 		}
 	}
-	out, ok := env.Stdout.(*os.File)
-	if !ok || !term.IsTerminal(out.Fd()) || !term.IsTerminal(os.Stdin.Fd()) {
+	out, ok := terminalOut(env)
+	if !ok {
 		return errNotTerminal
 	}
 
