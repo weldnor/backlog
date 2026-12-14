@@ -47,14 +47,14 @@
 
 ## 8. Mouse
 
-- [ ] 8.1 `--no-mouse` flag and `MouseModeCellMotion` in `View`; verify a teatest that the mouse-mode sequence is emitted by default and absent with `--no-mouse`
-- [ ] 8.2 Hit map recorded while rendering (list rows, cards, board columns, sidebar entries, picker options); verify a test that every visible row and card resolves to its task at 150×45 and 80×24
-- [ ] 8.3 Click to select, double-click to open, clicks in the sidebar and pickers, wheel scrolling of the pane under the pointer; verify model tests with `tea.MouseClickMsg` and `tea.MouseWheelMsg`
-- [ ] 8.4 Board drag and drop through `setStatus`: target-column highlight, drop on `declined` via the decline dialog, blocked `done` via the refusal, cancel on release outside a column or `Esc`; verify model tests for each and a snapshot mid-drag
+- [x] 8.1 `--no-mouse` flag and `MouseModeCellMotion` in `View`; verify a teatest that the mouse-mode sequence is emitted by default and absent with `--no-mouse`
+- [x] 8.2 Hit map recorded while rendering (list rows, cards, board columns, sidebar entries, picker options); verify a test that every visible row and card resolves to its task at 150×45 and 80×24
+- [x] 8.3 Click to select, double-click to open, clicks in the sidebar and pickers, wheel scrolling of the pane under the pointer; verify model tests with `tea.MouseClickMsg` and `tea.MouseWheelMsg`
+- [x] 8.4 Board drag and drop through `setStatus`: target-column highlight, drop on `declined` via the decline dialog, blocked `done` via the refusal, cancel on release outside a column or `Esc`; verify model tests for each and a snapshot mid-drag
 
 ## 9. Release
 
-- [ ] 9.1 README `backlog tui` section (launch flags including `--no-mouse`, layout, keys summary, mouse, no undo, saved views location); verify it reads correctly next to `serve`
-- [ ] 9.2 Bump the minor `Version` in `internal/cli/versioncmd.go` and run `go run . init`; verify `go run . validate` reports no stale skills
+- [x] 9.1 README `backlog tui` section (launch flags including `--no-mouse`, layout, keys summary, mouse, no undo, saved views location); verify it reads correctly next to `serve`
+- [x] 9.2 Bump the minor `Version` in `internal/cli/versioncmd.go` and run `go run . init`; verify `go run . validate` reports no stale skills
 - [ ] 9.3 Manual check in Windows Terminal, legacy conhost with `--ascii`, and one macOS/Linux terminal, plus `NO_COLOR=1`, including clicks and a board drag in each; record results in the PR description
 - [ ] 9.4 `openspec validate add-tui-mode --strict` and `go test ./...` pass

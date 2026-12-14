@@ -49,6 +49,14 @@ func TestTUIRefusals(t *testing.T) {
 			t.Errorf("exit %d, %d bytes written, stderr %q", code, info.Size(), stderr.String())
 		}
 	})
+	t.Run("launch flags are accepted", func(t *testing.T) {
+		h := newHarness(t)
+		h.initBacklog()
+		code, stdout, stderr := h.run("tui", "--no-mouse", "--ascii", "--view", "board")
+		if code == 0 || stdout != "" || !strings.Contains(stderr, "needs an interactive terminal") {
+			t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+		}
+	})
 	t.Run("bad view", func(t *testing.T) {
 		h := newHarness(t)
 		h.initBacklog()

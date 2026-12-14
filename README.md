@@ -43,9 +43,9 @@ with the repository.
 ## Commands
 
 Every command that reports tasks accepts `--json` for machine consumption and
-prints a human-readable form otherwise; `serve` is the exception, since it
-serves a UI rather than reporting tasks itself — its own `--json` prints the
-URL it is listening on. Diagnostics always go to standard error and failures
+prints a human-readable form otherwise; `serve` and `tui` are the
+exceptions, since they are interfaces rather than reports — `serve`'s own
+`--json` prints the URL it is listening on, and `tui` has none. Diagnostics always go to standard error and failures
 always exit non-zero, so `--json` output can be piped without filtering.
 
 ### `backlog init`
@@ -406,11 +406,85 @@ The UI is a single embedded page with no network dependency of its own — its
 one font is vendored into the binary — so it works with `backlog` installed
 on a machine with no internet access, the same as every other command.
 
+### `backlog tui`
+
+A full-screen, keyboard-first terminal UI onto the same backlog: the
+`serve` web UI's list and board without leaving the terminal. It is for the
+human loop of skimming what has accumulated, opening a task, deciding on it
+and moving to the next one; agents keep using the other commands.
+
+```
+backlog tui                          # the list view
+backlog tui 7                        # open with task 7's detail shown
+backlog tui --view board --filter "!high"
+backlog tui --ascii --no-mouse
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--view` | `list` (default) or `board` |
+| `--filter` | a filter to start with, in the syntax of `/` below |
+| `--ascii` | draw statuses and priorities with ASCII characters only, for terminals that cannot render the default symbols |
+| `--no-mouse` | leave the mouse to the terminal, so its own text selection works |
+
+Standard input and output must both be a terminal; otherwise, or when the
+given task does not exist, the command exits non-zero without taking over the
+screen. `q` restores the terminal and exits zero.
+
+**Layout.** At 140 columns or more the screen shows a status sidebar with
+counts, the task list grouped by status in `backlog list` order, and a preview
+of the selected task; from 100 to 139 columns the list and preview, with `\`
+toggling the sidebar; below 100 the list alone, with `Enter` opening a task
+full-screen. Below 80×24 it shows only a notice. `Tab` switches to the board,
+one column per status; below 120 columns the `done` and `declined` columns
+fold to their headings, and `z` folds or unfolds them at any width. Under
+`NO_COLOR` no colour is used and every status and priority keeps a glyph of
+its own.
+
+**Keys.** `?` lists every key; the main ones are:
+
+| Key | Does |
+| --- | --- |
+| `j`/`k`, `g`/`G`, `Enter`, `Tab` | move, jump to the ends, open, switch list and board |
+| `h`/`l`, `H`/`L` | on the board: change column, move the card to the previous or next column |
+| `a` | capture a task: one line with `!high #tag @who >todo` tokens, listing possible duplicates as you type |
+| `s`, `p` | status picker (`1`–`5`), priority picker (`h`/`m`/`l`) |
+| `e` | edit the task file in `$VISUAL` or `$EDITOR` (`notepad` on Windows, `vi` elsewhere when neither is set) |
+| `r`, `t`, `@`, `+`, `D` | rename, replace tags, assign, add or remove a link, delete |
+| `/`, `n`/`N` | filter, next and previous match |
+| `v` + digit | recall a saved view |
+| `y`/`Y`, `o` | copy the id or the file path, open the task's first file |
+
+The filter combines `>status` (or `>open` for `new`, `todo` and `doing`),
+`#tag` (all must match), `!priority` (any may match) and `@name`, with every
+other word matched against title, description and tags as `backlog search`
+does. `ctrl+s` in the filter saves it as a view. Saved views belong to you,
+not to the project: they are kept in `backlog/views.yaml` under the user
+configuration directory (`%AppData%` on Windows, `~/Library/Application
+Support` on macOS, `$XDG_CONFIG_HOME` or `~/.config` elsewhere) and never
+inside the repository.
+
+**Mouse.** A click selects a task, a status in the sidebar or an option in a
+picker; a double-click opens a task; the wheel scrolls the list, a board
+column, the detail or the help. On the board a card can be dragged to another
+column: the drop is the same change as choosing that status in the picker, so
+dropping on `declined` asks for a reason and dropping a blocked task on `done`
+is refused with its blockers named. Releasing outside every column, or `Esc`
+during the drag, changes nothing. Every mouse action has a key as well.
+
+**Same rules, no undo.** Every change goes through the same validation, file
+moves and hooks as the matching command — `set`, `add`, `edit`, `assign`,
+`link`, `rm` — and re-reads the task just before writing, so an edit made
+elsewhere since the TUI loaded it is kept. Hook output is shown in the TUI
+rather than written over the screen. Tasks created or changed by other
+commands, agents or `serve` appear within two seconds. There is no undo: a
+change is reversed by making the opposite one.
+
 ### `backlog version`
 
 ```
-backlog version            # backlog 0.5.0 (b1f63b14c5ec, 2026-12-13T20:16:37Z)
-backlog version --short    # 0.5.0
+backlog version            # backlog 0.6.0 (b1f63b14c5ec, 2026-12-13T20:16:37Z)
+backlog version --short    # 0.6.0
 backlog version --json
 ```
 

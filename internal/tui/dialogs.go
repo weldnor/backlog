@@ -36,16 +36,32 @@ func (m *Model) box(title string, lines []string, w int, border color.Color) []s
 
 // center draws box in the middle of lines.
 func (m *Model) center(lines, box []string) []string {
-	bw := 0
+	x, y, _ := m.centerPos(lines, box)
+	return overlay(lines, box, x, y)
+}
+
+// centerPos is where center puts box, and its width.
+func (m *Model) centerPos(lines, box []string) (x, y, bw int) {
 	for _, l := range box {
 		if width(l) > bw {
 			bw = width(l)
 		}
 	}
-	x := (m.w - bw) / 2
-	y := (len(lines) - len(box)) / 2
+	x = (m.w - bw) / 2
+	y = (len(lines) - len(box)) / 2
 	if y < 1 {
 		y = 1
+	}
+	return x, y, bw
+}
+
+// pickerBox centers a titled box whose first body rows are the options acts,
+// recording each option row for the mouse.
+func (m *Model) pickerBox(lines, box []string, acts []action) []string {
+	x, y, bw := m.centerPos(lines, box)
+	for i, a := range acts {
+		// Below the top border, the title and the blank line after it.
+		m.mark(hit{x: x + 2, y: y + 3 + i, w: bw - 4, h: 1, kind: hitPick, act: a})
 	}
 	return overlay(lines, box, x, y)
 }
@@ -103,7 +119,11 @@ func (m *Model) renderOverlay(lines []string) []string {
 			body = append(body, row)
 		}
 		body = append(body, "", sMuted.Render("one key, no confirm: the file moves to .backlog/tasks/<status>/"), m.keyHints(modeStatus))
-		return m.center(lines, m.box("Set status "+m.g.info+" #"+itoa(t.ID)+" "+t.Title, body, dw, colAccent))
+		acts := make([]action, len(task.Statuses))
+		for i := range acts {
+			acts[i] = action("pick-" + itoa(i+1))
+		}
+		return m.pickerBox(lines, m.box("Set status "+m.g.info+" #"+itoa(t.ID)+" "+t.Title, body, dw, colAccent), acts)
 	case modePriority:
 		if t == nil {
 			return lines
@@ -117,7 +137,8 @@ func (m *Model) renderOverlay(lines []string) []string {
 			body = append(body, row)
 		}
 		body = append(body, "", m.keyHints(modePriority))
-		return m.center(lines, m.box("Set priority "+m.g.info+" #"+itoa(t.ID)+" "+t.Title, body, dw, colAccent))
+		return m.pickerBox(lines, m.box("Set priority "+m.g.info+" #"+itoa(t.ID)+" "+t.Title, body, dw, colAccent),
+			[]action{actHigh, actMed, actLow})
 	case modeDecline:
 		d := m.find(m.declineID)
 		if d == nil {

@@ -53,6 +53,7 @@ var (
 	sMatch  = lipgloss.NewStyle().Background(colMatchBg).Foreground(colMatchFg)
 	sKey    = lipgloss.NewStyle().Foreground(colText).Bold(true)
 	sMode   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0d1017")).Background(colAccent).Padding(0, 1)
+	sDrop   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#0d1017")).Background(colAccent)
 )
 
 func statusStyle(s string) lipgloss.Style {

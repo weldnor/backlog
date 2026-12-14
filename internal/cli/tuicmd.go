@@ -16,9 +16,10 @@ var errNotTerminal = errors.New("needs an interactive terminal: standard input a
 func runTUI(env Env, args []string) error {
 	fs := newFlagSet("tui")
 	var (
-		view   = fs.String("view", "list", "the view to open: list or board")
-		filter = fs.String("filter", "", `a filter to start with, e.g. ">open #webui !high"`)
-		ascii  = fs.Bool("ascii", false, "draw statuses and priorities with ASCII characters only")
+		view    = fs.String("view", "list", "the view to open: list or board")
+		filter  = fs.String("filter", "", `a filter to start with, e.g. ">open #webui !high"`)
+		ascii   = fs.Bool("ascii", false, "draw statuses and priorities with ASCII characters only")
+		noMouse = fs.Bool("no-mouse", false, "leave the mouse to the terminal, so its own text selection works")
 	)
 	if err := parseFlags(fs, args); err != nil {
 		return err
@@ -54,7 +55,7 @@ func runTUI(env Env, args []string) error {
 		return errNotTerminal
 	}
 
-	m, err := tui.New(st, tui.Options{View: *view, Filter: *filter, ASCII: *ascii, ID: id, Version: Version})
+	m, err := tui.New(st, tui.Options{View: *view, Filter: *filter, ASCII: *ascii, NoMouse: *noMouse, ID: id, Version: Version})
 	if err != nil {
 		return err
 	}

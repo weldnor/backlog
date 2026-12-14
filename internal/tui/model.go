@@ -32,6 +32,9 @@ type Options struct {
 	Filter string
 	// ASCII draws statuses and priorities with ASCII characters only.
 	ASCII bool
+	// NoMouse leaves the mouse to the terminal, so its own text selection
+	// works; every mouse action also has a key.
+	NoMouse bool
 	// ID, when non-zero, opens with that task selected and its detail shown.
 	ID int
 	// Version is the running binary's version, for validate's skill check.
@@ -105,6 +108,10 @@ type Model struct {
 	pending    int
 	validating bool
 	helpScroll int
+
+	hits      []hit // where render drew what, for the mouse
+	drag      *dragState
+	lastClick clickState
 
 	toasts []toast
 	w, h   int
@@ -205,6 +212,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
+	case tea.MouseMsg:
+		return m, m.mouse(msg)
 	case tea.PasteMsg:
 		return m, m.forwardToInput(msg)
 	}
@@ -233,6 +242,10 @@ func textMode(md mode) bool {
 }
 
 func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
+	if m.drag != nil && msg.String() == "esc" {
+		m.drag = nil
+		return nil
+	}
 	md := m.mode()
 	act, ok := lookup(md, msg.String())
 	if !ok {

@@ -19,10 +19,16 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.WindowTitle = "backlog " + m.project
+	if !m.opts.NoMouse {
+		// Cell motion reports movement only while a button is held: enough
+		// for a drag, and no traffic while the pointer merely hovers.
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 
 func (m *Model) render() string {
+	m.hits = m.hits[:0]
 	if m.w == 0 || m.h == 0 {
 		return ""
 	}
@@ -124,10 +130,11 @@ func (m *Model) sidebarShown() bool {
 
 func (m *Model) renderListLayout(w, h int) []string {
 	var cols [][]string
-	rest := w
+	rest, x := w, 0
 	if m.sidebarShown() {
 		cols = append(cols, m.renderSidebar(22, h))
 		rest -= 22 + 1
+		x += 22 + 1
 	}
 	if m.w >= mediumWidth {
 		pw := rest * 2 / 5
@@ -135,9 +142,9 @@ func (m *Model) renderListLayout(w, h int) []string {
 			pw = 60
 		}
 		lw := rest - pw - 1
-		cols = append(cols, m.renderList(lw, h), m.renderPreview(pw, h))
+		cols = append(cols, m.renderList(x, lw, h), m.renderPreview(pw, h))
 	} else {
-		cols = append(cols, m.renderList(rest, h))
+		cols = append(cols, m.renderList(x, rest, h))
 	}
 	return hjoin(sLine.Render(m.g.vsep), cols...)
 }
@@ -160,6 +167,7 @@ func (m *Model) renderSidebar(w, h int) []string {
 		if s == m.sideStatus {
 			line = sSel.Render(sAccent.Render(stripANSI(line)))
 		}
+		m.mark(hit{x: 0, y: bodyTop + len(lines), w: w, h: 1, kind: hitSidebar, status: s})
 		lines = append(lines, line)
 	}
 	lines = append(lines, "", cap("PRIORITY"))
@@ -211,7 +219,9 @@ type listRow struct {
 	t      *task.Task
 }
 
-func (m *Model) renderList(w, h int) []string {
+// renderList draws the list pane with its left edge at screen column x.
+func (m *Model) renderList(x, w, h int) []string {
+	m.mark(hit{x: x, y: bodyTop, w: w, h: h, kind: hitList})
 	shown := m.listed()
 	filterLabel := m.query
 	if filterLabel == "" {
@@ -290,6 +300,7 @@ func (m *Model) renderList(w, h int) []string {
 			lines = append(lines, r.header)
 			continue
 		}
+		m.mark(hit{x: x, y: bodyTop + len(lines), w: w, h: 1, kind: hitRow, id: r.t.ID})
 		lines = append(lines, m.renderRow(r.t, w, idW, pW, titleW, tagW, whoW, ageW))
 	}
 	return block(lines, w, h, m.g.ellipsis)
@@ -471,6 +482,7 @@ func (m *Model) renderBoard(w, h int) []string {
 	colW := (w - (n - 1) - foldW*len(foldedCols)) / open
 	extra := (w - (n - 1) - foldW*len(foldedCols)) % open
 	var cols [][]string
+	x := 0
 	for i := 0; i < n; i++ {
 		cw := colW
 		if foldedCols[i] {
@@ -478,12 +490,15 @@ func (m *Model) renderBoard(w, h int) []string {
 		} else if extra > 0 && i == 0 {
 			cw += extra
 		}
-		cols = append(cols, m.renderColumn(i, cw, h, foldedCols[i]))
+		cols = append(cols, m.renderColumn(i, x, cw, h, foldedCols[i]))
+		x += cw + width(m.g.vsep)
 	}
 	return hjoin(sLine.Render(m.g.vsep), cols...)
 }
 
-func (m *Model) renderColumn(i, w, h int, folded bool) []string {
+// renderColumn draws board column i with its left edge at screen column x.
+func (m *Model) renderColumn(i, x, w, h int, folded bool) []string {
+	m.mark(hit{x: x, y: bodyTop, w: w, h: h, kind: hitColumn, col: i})
 	status := task.Statuses[i]
 	tasks := m.column(i)
 	active := i == m.boardCol && !m.detail
@@ -494,7 +509,14 @@ func (m *Model) renderColumn(i, w, h int, folded bool) []string {
 	if active {
 		head = sSel.Render(fit(head, w, m.g.ellipsis))
 	}
-	lines := []string{head, sLine.Render(strings.Repeat(m.g.hsep, w))}
+	rule := sLine.Render(strings.Repeat(m.g.hsep, w))
+	if m.dropping(i) {
+		// The column a held card would land in, in words as well as colour
+		// so it reads under NO_COLOR.
+		head = sDrop.Render(fit(stripANSI(head), w, m.g.ellipsis))
+		rule = sAccent.Render(fit(" "+m.g.down+" drop: set "+status, w, m.g.ellipsis))
+	}
+	lines := []string{head, rule}
 	if folded {
 		lines = append(lines, " "+sFaint.Render("z to unfold"))
 		return block(lines, w, h, m.g.ellipsis)
@@ -527,6 +549,8 @@ func (m *Model) renderColumn(i, w, h int, folded bool) []string {
 			lines = append(lines, " "+sFaint.Render(m.g.down+" "+itoa(len(cards)-j)+" more"))
 			break
 		}
+		// The card without the blank line that follows it.
+		m.mark(hit{x: x, y: bodyTop + len(lines), w: w, h: len(cards[j]) - 1, kind: hitRow, id: tasks[j].ID, col: i})
 		lines = append(lines, cards[j]...)
 	}
 	if len(tasks) == 0 {
